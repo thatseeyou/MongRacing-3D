@@ -3,15 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
-  "engines": { "node": "24.18.0", "npm": "12.0.1" },
-  "packageManager": "npm@12.0.1",
+  "engines": {
+    "node": "24.18.0",
+    "pnpm": "11.12.0"
+  },
+  "packageManager": "pnpm@11.12.0",
   "scripts": {
-    "dev": "concurrently -k -n server,web \"npm run dev -w @mong-racing/server\" \"npm run dev -w @mong-racing/web\"",
+    "dev": "concurrently -k -n server,web \"pnpm --filter @mong-racing/server dev\" \"pnpm --filter @mong-racing/web dev\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "npm run typecheck && npm run build -w @mong-racing/web && npm run build -w @mong-racing/server"
+    "build": "pnpm typecheck && pnpm --filter @mong-racing/web build && pnpm --filter @mong-racing/server build"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
@@ -21,6 +23,7 @@
     "concurrently": "10.0.6",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
+    "vite": "8.3.6",
     "vitest": "5.1.0"
   }
 }

@@ -4,11 +4,11 @@
 
 ## 실행
 
-Node.js 24.18.0, npm 12.0.1.
+Node.js 24.18.0, pnpm 11.12.0.
 
 ```bash
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
 [http://127.0.0.1:5273](http://127.0.0.1:5273)에 접속한다. Vite가 `/api`, `/ws`를 게임 서버 `127.0.0.1:3101`로 전달한다. 2D 원작(5173/3001)과 동시에 실행할 수 있도록 포트를 분리했다. 서버 포트를 바꾸면 `.env`(`.env.example` 참고)와 `API_PORT` 환경 변수를 함께 맞춘다.
@@ -38,9 +38,9 @@ npm run dev
 ## 검증과 빌드
 
 ```bash
-npm run typecheck
-npm test
-npm run build
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
-`npm test`는 원작에서 가져온 서버·공유 패키지 테스트(다인 경주, 아이템, 재접속, 결승 판정)다. 웹 빌드는 `apps/web/dist/`, 서버는 `npm start -w @mong-racing/server`로 watch 없이 실행한다.
+`pnpm test`는 원작에서 가져온 서버·공유 패키지 테스트(다인 경주, 아이템, 재접속, 결승 판정)다. 웹 빌드는 `apps/web/dist/`, 서버는 `pnpm --filter @mong-racing/server start`로 watch 없이 실행한다.

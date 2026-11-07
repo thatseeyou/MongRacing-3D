@@ -10,6 +10,6 @@
     "build": "tsc --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {"@mong-racing/shared": "0.1.0", "ws": "8.22.1"},
+  "dependencies": {"@mong-racing/shared": "workspace:*", "ws": "8.22.1"},
   "devDependencies": {"@types/ws": "8.18.2", "tsx": "4.23.15", "vitest": "5.1.0"}
 }

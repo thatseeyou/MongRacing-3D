@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@mong-racing/shared": "0.1.0",
+    "@mong-racing/shared": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.186.1"
