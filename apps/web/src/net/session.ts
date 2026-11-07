@@ -185,7 +185,8 @@ export class Session {
 
   command(name: string, payload: unknown = {}, raceRelated = false) {
     if (this.view.connection !== 'connected') return Promise.reject(new Error('서버 연결을 기다려 주세요.'));
-    const requestId = crypto.randomUUID();
+    // randomUUID is missing on plain-HTTP LAN origins (non-secure context); getRandomValues is not.
+    const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
