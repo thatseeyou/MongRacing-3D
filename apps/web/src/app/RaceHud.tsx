@@ -32,7 +32,7 @@ function ItemSlot({ hud }: { hud: Hud }) {
   return <div className={`item-slot ${item ? `charged item-${item}` : ''}`} aria-label="아이템 상태">
     <div className="orb glass" key={hud.heldItem?.itemInstanceId ?? 'empty'}>{item ? itemSymbols[item] : '◇'}</div>
     <div className="item-text"><strong data-testid="held-item">{item ? itemLabels[item] : '빈 슬롯'}</strong>
-      <small>{hud.itemPending ? '사용 요청 중…' : hud.spectating ? '주행 종료' : item ? 'SPACE 로 사용' : '금빛 두루마리를 지나세요'}</small></div>
+      <small>{hud.itemPending ? '사용 요청 중…' : hud.spectating ? '주행 종료' : item ? 'B 로 사용' : '금빛 두루마리를 지나세요'}</small></div>
   </div>;
 }
 

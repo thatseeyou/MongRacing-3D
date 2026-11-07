@@ -26,6 +26,12 @@ export function coursePoint(s: number, d: number, lift = 0, out = new Vector3())
   return out.set(-(base.x + Math.sin(heading) * extra), elevationAt(s) + lift, base.z + Math.cos(heading) * extra);
 }
 
+const roadSamples = Array.from({ length: Math.ceil(COURSE_LENGTH / 4) + 1 }, (_, i) => coursePoint(Math.min(COURSE_LENGTH, i * 4), 0));
+// Curvy stretches fold back toward each other, so a side offset from one stretch can land on another.
+export function nearRoad(point: Vector3, clearance: number): boolean {
+  return roadSamples.some(p => Math.hypot(p.x - point.x, p.z - point.z) < clearance);
+}
+
 export function placeOnCourse(object: Object3D, s: number, d: number, lift = 0, roll = 0) {
   coursePoint(s, d, lift, object.position);
   object.rotation.set(-pitchAt(s), yawAt(s), roll, 'YXZ');

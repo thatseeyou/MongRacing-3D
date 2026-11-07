@@ -5,6 +5,7 @@ export type RacerVisual = {
   s: number; d: number; vD: number; vS: number;
   self: boolean; hidden: boolean;
   wind: boolean; cloud: boolean; shield: boolean; slow: boolean; protect: boolean; targeted: boolean;
+  air: number; draft: boolean;
 };
 
 export type CameraMode = 'attract' | 'grid' | 'countdown' | 'chase' | 'finish';

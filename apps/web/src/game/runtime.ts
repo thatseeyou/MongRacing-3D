@@ -1,5 +1,5 @@
 import { BALANCE } from '@mong-racing/shared';
-import { Keyboard } from '../input/keyboard';
+import { Keyboard, type Axis } from '../input/keyboard';
 import type { Session } from '../net/session';
 import { DreamScene } from '../render/dream-scene';
 import { audio } from '../audio/mixer';
@@ -32,7 +32,13 @@ export class ViewportRuntime {
   private cleanup: (() => void)[] = [];
 
   constructor(private props: () => ViewportProps) {
-    this.keyboard = new Keyboard(() => this.sendInput(0), () => this.props().onSettings(), () => { void this.props().session.useItem(); });
+    this.keyboard = new Keyboard({
+      neutral: () => this.sendInput(0, 0),
+      toggleSettings: () => this.props().onSettings(),
+      useItem: () => { void this.props().session.useItem(); },
+      // Send the jump right away instead of waiting for the next 20Hz input tick.
+      jump: () => { if (!this.blocked) this.sendInput(this.keyboard.axis, this.keyboard.throttle, true); },
+    });
     this.keyboard.setBlocked(true);
   }
 
@@ -42,7 +48,7 @@ export class ViewportRuntime {
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     resize();
-    const input = setInterval(() => this.sendInput(this.blocked ? 0 : this.keyboard.axis), 1000 / BALANCE.network.inputHz);
+    const input = setInterval(() => this.blocked ? this.sendInput(0, 0) : this.sendInput(this.keyboard.axis, this.keyboard.throttle), 1000 / BALANCE.network.inputHz);
     const effects = this.props().session.subscribeEffects(event => { scene.event(event); audio.event(event, this.props().session.memberId); });
     const quality = preferences.subscribe(() => this.applyQuality(resize));
     scene.canvas.addEventListener('webglcontextlost', this.contextLost);
@@ -61,7 +67,7 @@ export class ViewportRuntime {
     resize();
   }
 
-  private sendInput(axis: -1 | 0 | 1) { this.prediction.record(this.props().session.input(axis), axis); }
+  private sendInput(axis: Axis, throttle: Axis, jump = false) { this.prediction.record(this.props().session.input(axis, throttle, jump), axis); }
 
   private loop = (now: number) => {
     this.frameId = requestAnimationFrame(this.loop);

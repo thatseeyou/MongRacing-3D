@@ -38,7 +38,7 @@ export function App() {
 }
 
 function Countdown({ value }: { value: number }) {
-  return <div className="countdown" role="status"><strong key={value}>{value || 'GO!'}</strong><small>← → 또는 A D 로 움직이고, SPACE 로 아이템을 써요</small></div>;
+  return <div className="countdown" role="status"><strong key={value}>{value || 'GO!'}</strong><small>← → 조향 · ↑ ↓ 가속/감속 · SPACE 점프 · B 아이템</small></div>;
 }
 
 function RoomLayer({ control }: { control: RoomController }) {

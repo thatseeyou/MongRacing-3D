@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": "balance-1.0.0",
+  "configVersion": "balance-2.0.0",
   "status": "playtest-initial-values",
   "network": {
     "simulationHz": 30,
@@ -24,7 +24,7 @@
     "lobbyIdleTtlMs": 1800000
   },
   "race": {
-    "hardLimitTicks": 5400,
+    "hardLimitTicks": 6300,
     "finishWindowTicks": 600,
     "finishTieToleranceMs": 1,
     "spawnContactGraceTicks": 90,
@@ -36,8 +36,19 @@
     "lateralAccelerationMps2": 24,
     "collisionRadiusM": 0.6,
     "contactPasses": 4,
-    "contactMaxCorrectionPerPlayerPerTickM": 0.12
+    "contactMaxCorrectionPerPlayerPerTickM": 0.12,
+    "topSpeedRatio": 1.5,
+    "brakeSpeedRatio": 0.4,
+    "accelMps2": 6,
+    "brakeMps2": 14,
+    "coastMps2": 3,
+    "driftScale": 1,
+    "edgeZoneM": 0.4,
+    "edgeSpeedRatio": 0.55,
+    "edgeDecelMps2": 14
   },
+  "jump": { "airTicks": 18, "cooldownTicks": 30 },
+  "slipstream": { "rangeM": 8, "lateralM": 1.2, "chargeTicks": 30, "bonusRatio": 0.2 },
   "pickup": {
     "radiusM": 0.9,
     "lateralFractionOfAllowedHalfWidth": 0.6
@@ -46,7 +57,8 @@
     "postHitProtectionTicks": 60,
     "postBlockProtectionTicks": 15,
     "obstacleSlowMultiplier": 0.7,
-    "obstacleSlowTicks": 30
+    "obstacleSlowTicks": 30,
+    "obstacleSpeedCut": 0.45
   },
   "items": {
     "useCooldownTicks": 9,

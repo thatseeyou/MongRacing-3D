@@ -47,7 +47,7 @@ function route(peer: Peer, message: Exclude<ClientMessage, { type: 'hello' }>, r
   if (message.type === 'input') {
     if (!peer.allow('input', 30, 60)) return peer.error('RATE_LIMITED');
     if (message.raceId !== room.race?.raceId || room.state.phase !== 'RACING') return;
-    room.race.inputAxis(peer.memberId, message.axis, message.inputSeq, now);
+    room.race.input(peer.memberId, { axis: message.axis, throttle: message.throttle, jump: message.jump }, message.inputSeq, now);
   } else if (message.type === 'command') {
     if (!peer.allow('command', 10, 20)) return peer.error('RATE_LIMITED');
     room.command(peer, message, now);

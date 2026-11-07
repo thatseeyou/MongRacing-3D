@@ -1,5 +1,5 @@
 import { Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
-import { COURSE_LENGTH, coursePoint, seeded, widthAt, yawAt } from '../space';
+import { COURSE_LENGTH, coursePoint, nearRoad, seeded, widthAt, yawAt } from '../space';
 import { sectionIndexAt, type Palette } from '../theme';
 import { glowMaterial, sceneryMaterial } from '../materials';
 import { bambooGrove, blossomTree, cloudPuff, goldenTree, house, island, lanternPost, pavilion, type PropModel } from './props';
@@ -32,6 +32,7 @@ function populate(random: () => number, density: number, add: (kind: string, m: 
     if (random() < 0.15) continue;
     const r = 3.5 + random() * 4, offset = widthAt(s) / 2 + 2.5 + r + random() * (random() < 0.3 ? 60 : 14);
     const center = coursePoint(s, side * offset, -(1.2 + random() * 4));
+    if (nearRoad(center, 6.5 + r)) continue;
     add(`island${Math.floor(random() * 3)}`, transform(center, random() * 6.3, new Vector3(r, r * (0.8 + random() * 0.5), r)));
     const biome = BIOMES[sectionIndexAt(Math.max(0, s))]!;
     for (let k = 0, n = 1 + Math.floor(random() * (r > 5.5 ? 3 : 2)); k < n; k++) {
@@ -51,10 +52,12 @@ function roadsideLanterns(add: (kind: string, m: Matrix4) => void) {
 
 function cloudPuffs(random: () => number, count: number, material: Material): InstancedMesh[] {
   return [0, 1, 2].map(variant => {
-    const matrices = Array.from({ length: Math.ceil(count / 3) }, () => {
+    const matrices: Matrix4[] = [];
+    while (matrices.length < Math.ceil(count / 3)) {
       const s = -100 + random() * (COURSE_LENGTH + 300), side = random() < 0.5 ? -1 : 1;
-      return transform(coursePoint(s, side * (14 + random() * 150), -(8 + random() * 24)), random() * 6.3, 1.6 + random() * 4.5);
-    });
+      const at = coursePoint(s, side * (14 + random() * 150), -(8 + random() * 24)), scale = 1.6 + random() * 4.5;
+      if (!nearRoad(at, 8 + scale * 2)) matrices.push(transform(at, random() * 6.3, scale));
+    }
     return instanced(cloudPuff(90 + variant), material, matrices, false);
   });
 }

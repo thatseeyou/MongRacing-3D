@@ -9,7 +9,8 @@ export function rejectionText(error: unknown): string {
 export function effectLabels(player: RacerView, tick: number): string[] {
   return [tick < player.windUntilTick && '≋ 가속', tick < player.slowUntilTick && '▼ 감속',
     player.shieldCharges > 0 && tick < player.shieldUntilTick && '◇ 부적', tick < player.cloudUntilTick && '☁ 구름',
-    tick < player.protectedUntilTick && '◎ 피격 보호'].filter((s): s is string => Boolean(s));
+    tick < player.protectedUntilTick && '◎ 피격 보호', tick < player.airUntilTick && '⤒ 점프',
+    player.draftCharge >= 0.3 && '» 슬립스트림'].filter((s): s is string => Boolean(s));
 }
 export class ItemFeedback {
   pending = false;

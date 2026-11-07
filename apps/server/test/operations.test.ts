@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { afterEach, expect, it } from 'vitest';
+import { BALANCE } from '@mong-racing/shared';
 import { harness, state, waitFor } from './harness.js';
 let h: Awaited<ReturnType<typeof harness>>;
 afterEach(async () => { await h?.close(); });
@@ -16,7 +17,7 @@ it('drain refuses new rooms, preserves active race, existing joins and reconnect
   const restored = await h.connect(session);
   expect(restored.welcome.snapshot?.raceId).toBe(state(host).raceContext?.raceId);
   expect(restored.welcome.roomState.phase).toBe('RACING');
-  await h.advance(180000);
+  await h.advance(BALANCE.race.hardLimitTicks * 1000 / BALANCE.network.simulationHz);
   await waitFor(() => state(restored).phase === 'RESULTS');
   expect(h.server.activeRaces).toBe(0);
   await h.command(restored, 'room.returnLobby');

@@ -36,7 +36,8 @@ describe('코스 샘플러', () => {
   it('키 사이의 폭과 각도를 선형 보간한다', () => {
     expect(courseSampler.widthAt(490)).toBe(10.5);
     expect(courseSampler.widthAt(600)).toBe(9);
-    expect(courseSampler.headingAt(210)).toBeCloseTo(0);
+    expect(courseSampler.headingAt(25)).toBeCloseTo(0);
+    expect(courseSampler.headingAt(205)).toBeCloseTo(-30 * Math.PI / 180);
     expect(courseSampler.centerAt(0)).toEqual({ x: 0, z: 0 });
     expect(courseSampler.sectionAt(420).id).toBe('flower-bridge');
     expect(courseSampler.sectionAt(1800).id).toBe('cloud-garden');

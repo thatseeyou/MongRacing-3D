@@ -82,9 +82,10 @@ describe('ITEM-01..15 authoritative party rules', () => {
   });
 
   it('sweeps entirely through an obstacle even with both endpoints outside', () => {
-    const r = new Race('fast-ground', 0, members(1), 'practice', { speedMps: 240, hardLimitTicks: 5400 });
-    r.players[0]!.s = 256; r.players[0]!.d = -3; tick(r);
-    expect(r.players[0]!.s).toBe(264); expect(r.players[0]!.slowUntilTick).toBe(31);
+    const straight = { ...BALANCE.movement, driftScale: 0, edgeSpeedRatio: 1 };
+    const r = new Race('fast-ground', 0, members(1), 'practice', { speedMps: 240, hardLimitTicks: 5400, movement: straight });
+    r.players[0]!.s = 266; r.players[0]!.d = 3; tick(r);
+    expect(r.players[0]!.s).toBe(274); expect(r.players[0]!.slowUntilTick).toBe(31);
   });
 
   it('ITEM-03 consumes one instance once, rejects stale instance without consuming a newer item, and uses before acquiring', () => {
@@ -149,7 +150,7 @@ describe('ITEM-01..15 authoritative party rules', () => {
     const slow = make(1), plain = make(1), p = slow.players[0]!;
     expect(applyDamage(p, damage(), 0)?.kind).toBe('HIT');
     expect(applyDamage(p, damage('ink'), 59)).toBeNull(); expect(p.slowUntilTick).toBe(36);
-    for (let i = 0; i < 36; i++) for (const r of [slow, plain]) { r.inputAxis('p0', 1, i + 1, i * 1000 / 30); tick(r); }
+    for (let i = 0; i < 36; i++) for (const r of [slow, plain]) { r.input('p0', { axis: 1, throttle: 0, jump: false }, i + 1, i * 1000 / 30); tick(r); }
     expect(p.d).toBe(plain.players[0]!.d); expect(p.vD).toBe(plain.players[0]!.vD);
     expect(p.s).toBeCloseTo(12 * 0.65 * 36 / 30); expect(p.slowUntilTick).toBe(0); expect(p.slowMultiplier).toBe(1);
     expect(applyDamage(p, damage('ink'), 60)?.kind).toBe('HIT');
@@ -182,7 +183,7 @@ describe('ITEM-01..15 authoritative party rules', () => {
   });
 
   it('obstacle swept entry slows for 30 ticks; ink excludes owner, survives multiple targets, expires at 180', () => {
-    const r = make(3), p = r.players[1]!; p.s = 569; p.d = 0; tick(r);
+    const r = make(3), p = r.players[1]!; p.s = 1299; p.d = 0; tick(r);
     expect(p.slowMultiplier).toBe(0.7); expect(p.slowUntilTick).toBe(31);
     tick(r, 30); expect(p.slowUntilTick).toBe(0);
     r.players.forEach(p => { p.s = 40; p.d = 0; p.protectedUntilTick = 0; });

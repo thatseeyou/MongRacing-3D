@@ -1,13 +1,17 @@
 import { randomInt } from 'node:crypto';
-import { BALANCE, COURSE, courseSampler, moveLateral, type MemberView, type RacerView,
+import { BALANCE, COURSE, isAirborne, type BalanceConfig, type MemberView, type RacerView,
   type Snapshot, type RaceResult, type RaceEvent, type DnfReason } from '@mong-racing/shared';
 import { PartyRules } from './items/party.js';
-import { clearEffects, speedFactor } from './items/effects.js';
+import { clearEffects } from './items/effects.js';
 import { resolveContact } from './contact.js';
+import { drive, groundSpeed, startJump, type Intent } from './handling.js';
+import { updateDraft } from './slipstream.js';
 import { orderPlayers, resultEntries } from './standings.js';
 
-type Input = { axis: -1 | 0 | 1; sequence: number; receivedAt: number; processed: number };
-export type RaceRules = { speedMps: number; hardLimitTicks: number; obstacles?: typeof COURSE.obstacles };
+export type DriveInput = Intent & { jump: boolean };
+type Input = DriveInput & { sequence: number; receivedAt: number; processed: number };
+const idle: Intent = { axis: 0, throttle: 0 };
+export type RaceRules = { speedMps: number; hardLimitTicks: number; obstacles?: typeof COURSE.obstacles; movement?: BalanceConfig['movement'] };
 const defaultRules = { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: BALANCE.race.hardLimitTicks };
 
 export class Race {
@@ -17,6 +21,7 @@ export class Race {
   deadlineElapsedMs: number;
   private snapshotId = 0;
   private inputs = new Map<string, Input>();
+  private engines = new Map<string, number>();
   private events: { event: RaceEvent; tick: number }[] = [];
   readonly party: PartyRules;
 
@@ -25,26 +30,27 @@ export class Race {
     const shuffled = [...members];
     for (let i = shuffled.length - 1; i > 0; i--) { const j = rng(i + 1); [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!]; }
     this.players = shuffled.map((member, slot) => createPlayer(member, slot, members.length));
-    this.players.forEach(p => this.resetInput(p.memberId));
+    this.players.forEach(p => { this.resetInput(p.memberId); this.engines.set(p.memberId, rules.speedMps); });
     this.party = new PartyRules(this.players, (event, tick) => this.events.push({ event, tick }), itemRoll, rules.obstacles);
     this.deadlineElapsedMs = rules.hardLimitTicks * 1000 / BALANCE.network.simulationHz;
   }
 
-  inputAxis(memberId: string, axis: -1 | 0 | 1, sequence: number, receivedAt: number): void {
+  input(memberId: string, intent: DriveInput, sequence: number, receivedAt: number): void {
     const input = this.inputs.get(memberId);
     if (!input || sequence <= input.sequence || this.result) return;
-    Object.assign(input, { axis, sequence, receivedAt });
+    // Jump is a press, not a hold: latch it until a tick consumes it so a 20Hz input can't be missed.
+    Object.assign(input, { axis: intent.axis, throttle: intent.throttle, jump: input.jump || intent.jump, sequence, receivedAt });
   }
 
   resetInput(memberId: string): void {
     if (!this.players.some(p => p.memberId === memberId)) return;
-    this.inputs.set(memberId, { axis: 0, sequence: 0, receivedAt: -Infinity, processed: 0 });
+    this.inputs.set(memberId, { axis: 0, throttle: 0, jump: false, sequence: 0, receivedAt: -Infinity, processed: 0 });
   }
   processedInput(memberId: string): number { return this.inputs.get(memberId)?.processed ?? 0; }
   setConnected(memberId: string, connected: boolean): void {
     const player = this.players.find(p => p.memberId === memberId);
     if (player) player.connected = connected;
-    if (!connected && this.inputs.has(memberId)) this.inputs.get(memberId)!.axis = 0;
+    if (!connected && this.inputs.has(memberId)) Object.assign(this.inputs.get(memberId)!, { ...idle, jump: false });
   }
   drainEvents(): { event: RaceEvent; tick: number }[] { return this.events.splice(0); }
 
@@ -67,12 +73,15 @@ export class Race {
     const elapsed = this.tick * 1000 / BALANCE.network.simulationHz;
     const end = Math.min((this.tick + 1) * 1000 / BALANCE.network.simulationHz, this.deadlineElapsedMs);
     const previous = new Map(this.players.map(p => [p.memberId, { ...p }]));
+    updateDraft(this.players, this.tick);
     this.moveAndFinish(elapsed, end, previous);
     const boundary = (this.tick + 1) * 1000 / BALANCE.network.simulationHz;
+    const mark = this.events.length;
     this.party.boundary(previous, this.tick + 1, boundary <= this.deadlineElapsedMs + 1e-7);
+    this.cutOnObstacleHits(this.events.slice(mark));
     this.tick++;
     this.party.expire(this.tick);
-    for (const p of this.players.filter(p => p.status === 'ACTIVE')) p.vS = this.rules.speedMps * speedFactor(p, this.tick);
+    for (const p of this.players.filter(p => p.status === 'ACTIVE')) p.vS = groundSpeed(p, this.engines.get(p.memberId)!, this.rules.speedMps, this.tick);
     this.checkCompletion(end);
     orderPlayers(this.players);
   }
@@ -80,18 +89,20 @@ export class Race {
   private moveAndFinish(elapsed: number, end: number, previous: Map<string, RacerView>): void {
     const dt = Math.max(0, end - elapsed) / 1000;
     const crossings: { player: RacerView; time: number }[] = [];
+    const engines = new Map(this.engines);
     for (const player of this.players.filter(p => p.status === 'ACTIVE')) {
       const previousS = player.s;
       this.move(player, elapsed, dt);
       if (player.s >= COURSE.lengthM - 1e-8) crossings.push({ player,
         time: elapsed + (COURSE.lengthM - previousS) / player.vS * 1000 });
     }
-    if (this.tick >= BALANCE.race.spawnContactGraceTicks) resolveContact(this.players);
+    if (this.tick >= BALANCE.race.spawnContactGraceTicks) resolveContact(this.players.filter(p => !isAirborne(p, this.tick)));
     crossings.sort((a, b) => a.time - b.time || a.player.slot - b.player.slot);
     for (const { player, time } of crossings) this.finish(player, time);
     if (this.deadlineElapsedMs < end) {
       for (const p of this.players.filter(p => p.status === 'ACTIVE')) {
         Object.assign(p, previous.get(p.memberId));
+        this.engines.set(p.memberId, engines.get(p.memberId)!);
         this.move(p, elapsed, Math.max(0, this.deadlineElapsedMs - elapsed) / 1000);
       }
     }
@@ -107,11 +118,20 @@ export class Race {
 
   private move(player: RacerView, elapsed: number, dt: number): void {
     const input = this.inputs.get(player.memberId)!;
-    const axis = player.connected && this.startAtMs + elapsed - input.receivedAt < BALANCE.network.inputStaleMs ? input.axis : 0;
-    const speed = this.rules.speedMps * speedFactor(player, this.tick);
-    player.s += speed * dt;
-    Object.assign(player, moveLateral(player, axis, dt, courseSampler.widthAt(player.s)), { vS: speed });
+    const live = player.connected && this.startAtMs + elapsed - input.receivedAt < BALANCE.network.inputStaleMs;
+    if (live && input.jump) startJump(player, this.tick);
+    input.jump = false;
+    const handling = { cruise: this.rules.speedMps, movement: this.rules.movement ?? BALANCE.movement };
+    const engine = drive(player, live ? input : idle, this.engines.get(player.memberId)!, handling, this.tick, dt);
+    this.engines.set(player.memberId, engine);
     input.processed = input.sequence;
+  }
+
+  private cutOnObstacleHits(events: { event: RaceEvent }[]): void {
+    for (const { event } of events) {
+      if (event.kind !== 'HIT' || event.cause !== 'obstacle') continue;
+      this.engines.set(event.targetId, this.engines.get(event.targetId)! * BALANCE.damage.obstacleSpeedCut);
+    }
   }
 
   private finish(player: RacerView, time: number): void {
@@ -156,5 +176,6 @@ function createPlayer(member: MemberView, slot: number, count: number): RacerVie
     vehicleId: member.vehicleId, connected: member.connected, status: 'ACTIVE', s: 0,
     d: (slot - (count - 1) / 2) * BALANCE.race.spawnSpacingM, vS: 0, vD: 0, liveOrder: slot + 1,
     finishTimeMs: null, finishRank: null, dnfReason: null, windUntilTick: 0, cloudUntilTick: 0,
-    shieldUntilTick: 0, shieldCharges: 0, slowUntilTick: 0, slowMultiplier: 1, protectedUntilTick: 0 };
+    shieldUntilTick: 0, shieldCharges: 0, slowUntilTick: 0, slowMultiplier: 1, protectedUntilTick: 0,
+    airUntilTick: 0, jumpReadyTick: 0, draftCharge: 0 };
 }

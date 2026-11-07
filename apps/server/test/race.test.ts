@@ -6,7 +6,8 @@ import { orderPlayers } from '../src/races/standings.js';
 
 const members = (n: number): MemberView[] => Array.from({ length: n }, (_, i) => ({ memberId: `member-${i}`, nickname: `레이서${i}`,
   vehicleId: BALANCE.vehicles[i % 6]!, displayNumber: i + 1, ready: true, connected: true, joinedOrder: i + 1, seatState: 'racer', reconnectDeadlineMs: null }));
-const makeRace = (count = 2) => new Race('fixture-race', 0, members(count), 'race', { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: BALANCE.race.hardLimitTicks, obstacles: [] }, max => max - 1);
+const straight = { ...BALANCE.movement, driftScale: 0, edgeSpeedRatio: 1 };
+const makeRace = (count = 2) => new Race('fixture-race', 0, members(count), 'race', { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: 5400, obstacles: [], movement: straight }, max => max - 1);
 const tick = (race: Race, count = 1) => { for (let i = 0; i < count; i++) race.advance((race.tick + 1) * 1000 / 30); };
 
 function finishAt(race: Race, times: number[]) {
@@ -100,7 +101,7 @@ describe('multi-racer authority with fixtures; production speed remains equal', 
   it('keeps all six vehicles identical under equal inputs and orders active ties by slot', () => {
     const races = members(6).map(m => new Race(m.memberId, 0, [m], 'practice'));
     for (let i = 1; i <= 300; i++) for (const race of races) {
-      race.inputAxis(race.players[0]!.memberId, 1, i, i * 1000 / 30); tick(race);
+      race.input(race.players[0]!.memberId, { axis: 1, throttle: 0, jump: false }, i, i * 1000 / 30); tick(race);
     }
     expect(new Set(races.map(r => `${r.players[0]!.s},${r.players[0]!.d},${r.players[0]!.vD}`)).size).toBe(1);
     const race = makeRace(8); orderPlayers(race.players);

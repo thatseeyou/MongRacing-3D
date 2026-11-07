@@ -19,7 +19,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
     <label className="check-control"><input type="checkbox" checked={settings.muted} onChange={e => preferences.set({ muted: e.target.checked })} />음소거 · M</label>
     <label className="quality-control">그림 품질<select value={settings.quality} onChange={e => preferences.set({ quality: e.target.value as 'standard' | 'low' })}><option value="standard">표준</option><option value="low">낮음</option></select></label>
     <label className="check-control"><input type="checkbox" checked={settings.reducedMotion} onChange={e => preferences.set({ reducedMotion: e.target.checked })} />움직임 줄이기</label>
-    <p><kbd>←</kbd><kbd>→</kbd> 또는 <kbd>A</kbd><kbd>D</kbd> 좌우 이동<br /><kbd>Space</kbd> 아이템 사용 · <kbd>ESC</kbd> 설정</p>
+    <p><kbd>←</kbd><kbd>→</kbd> 또는 <kbd>A</kbd><kbd>D</kbd> 조향 · <kbd>↑</kbd><kbd>↓</kbd> 또는 <kbd>W</kbd><kbd>S</kbd> 가속/감속<br /><kbd>Space</kbd> 점프 · <kbd>B</kbd> 아이템 사용 · <kbd>ESC</kbd> 설정</p>
     <p className="small">앞으로는 자동으로 달려요. 설정을 열어도 경기는 계속됩니다.</p>
     <button className="primary" onClick={onClose}>주행으로 돌아가기 <span aria-hidden="true">↗</span></button>
   </dialog>;

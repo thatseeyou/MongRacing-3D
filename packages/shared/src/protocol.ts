@@ -18,7 +18,7 @@ export const HelloMessageSchema = z.strictObject({
 });
 export const InputMessageSchema = z.strictObject({
   ...envelope, type: z.literal('input'), connectionId: IdSchema, raceId: IdSchema,
-  inputSeq: z.number().int().positive(), axis: AxisSchema,
+  inputSeq: z.number().int().positive(), axis: AxisSchema, throttle: AxisSchema, jump: z.boolean(),
 });
 export const CommandMessageSchema = z.discriminatedUnion('name', [
   z.strictObject({ ...roomCommand, name: z.literal('member.update'), payload: MemberProfileSchema }),

@@ -30,6 +30,7 @@ export const RacerViewSchema = z.strictObject({
   dnfReason: DnfReasonSchema.nullable(), windUntilTick: TickSchema, cloudUntilTick: TickSchema,
   shieldUntilTick: TickSchema, shieldCharges: z.union([z.literal(0), z.literal(1)]),
   slowUntilTick: TickSchema, slowMultiplier: z.number().positive().max(1), protectedUntilTick: TickSchema,
+  airUntilTick: TickSchema, jumpReadyTick: TickSchema, draftCharge: z.number().min(0).max(1),
 });
 export const InkViewSchema = z.strictObject({
   entityId: IdSchema, ownerId: IdSchema, s: NonnegativeSchema, d: finite,

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { BALANCE, COURSE, type RacerView, type RaceEvent, type Position } from '@mong-racing/shared';
+import { BALANCE, COURSE, isAirborne, type RacerView, type RaceEvent, type Position } from '@mong-racing/shared';
 import { Inventory } from './inventory.js';
 import { expireEffects } from './effects.js';
 import { activate, type Entities } from './use.js';
@@ -54,8 +54,10 @@ export class PartyRules {
     const candidates = [
       ...due.filter(w => w.targetId === player.memberId).map(w => ({ cause: 'wisp' as const, sourceId: w.ownerId,
         multiplier: BALANCE.items.wisp.slowMultiplier, duration: BALANCE.items.wisp.slowTicks })),
-      ...this.ground.entries(player, previous, inks.map(i => ({ ...i, id: i.entityId })), 'ink'),
-      ...this.ground.entries(player, previous, [...this.obstacles].sort((a, b) => a.id.localeCompare(b.id)), 'obstacle'),
+      ...(isAirborne(player, tick) ? [] : [
+        ...this.ground.entries(player, previous, inks.map(i => ({ ...i, id: i.entityId })), 'ink'),
+        ...this.ground.entries(player, previous, [...this.obstacles].sort((a, b) => a.id.localeCompare(b.id)), 'obstacle'),
+      ]),
     ];
     for (const candidate of candidates) {
       const event = applyDamage(player, candidate, tick);

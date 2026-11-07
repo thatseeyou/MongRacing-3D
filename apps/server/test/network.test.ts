@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ServerMessageSchema, type ServerMessage, type CreateRoomResponse } from '@mong-racing/shared';
+import { BALANCE, ServerMessageSchema, type ServerMessage, type CreateRoomResponse } from '@mong-racing/shared';
 import { createGameServer } from '../src/server.js';
 
 let time: number;
@@ -70,7 +70,7 @@ describe('HTTP and actual WebSocket integration', () => {
     expect(publicRoom).not.toHaveProperty('resumeToken');
     const client = await connect(session);
     const raceId = await begin(client);
-    for (let step = 1; step <= 5401; step++) {
+    for (let step = 1; step <= BALANCE.race.hardLimitTicks + 1; step++) {
       time += 1000 / 30;
       if (step % 30 === 0) { client.ws.send(JSON.stringify({ v: 1, type: 'ping', connectionId: client.welcome.connectionId, pingSeq: step, clientTimeMs: time })); await new Promise(resolve => setTimeout(resolve, 0)); }
       server.advance();
@@ -78,7 +78,7 @@ describe('HTTP and actual WebSocket integration', () => {
     await waitFor(() => client.messages.some(message => message.type === 'race.result'));
     const result = client.messages.find(message => message.type === 'race.result')! as Extract<ServerMessage, { type: 'race.result' }>;
     expect(result.result.entries[0]?.finishTimeMs).toBeGreaterThan(150000);
-    expect(result.result.entries[0]?.finishTimeMs).toBeLessThan(180000);
+    expect(result.result.entries[0]?.finishTimeMs).toBeLessThan(BALANCE.race.hardLimitTicks * 1000 / BALANCE.network.simulationHz);
     const state = client.messages.filter(message => message.type === 'room.state').at(-1)!;
     expect((await command(client, 'room.returnLobby', {}, null, state.roomState.revision)).ok).toBe(true);
     const nextRaceId = await begin(client);

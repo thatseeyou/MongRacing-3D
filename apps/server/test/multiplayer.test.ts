@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { once } from 'node:events';
+import { BALANCE } from '@mong-racing/shared';
 import { harness, state, result, waitFor, type Client } from './harness.js';
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -27,12 +28,14 @@ describe('friend race through HTTP and actual independent WebSockets', () => {
       const start = clients[0]!.messages.filter(m => m.type === 'race.start').at(-1)!;
       expect(new Set(start.initialSnapshot.players.map(p => p.slot)).size).toBe(8);
       expect(start.initialSnapshot.players.every(p => p.s === 0)).toBe(true);
-      await h.advance(183100);
+      await h.advance(BALANCE.race.hardLimitTicks * 1000 / BALANCE.network.simulationHz + 3100);
       await waitFor(() => clients.every(c => result(c)?.raceId === context.raceId));
       for (const c of clients) {
         expect(result(c)).toEqual(result(clients[0]!));
         expect(result(c)?.entries).toHaveLength(8);
-        expect(result(c)?.entries.every(e => e.status === 'FINISHED' && e.finishTimeMs! >= 150000 && e.finishTimeMs! <= 180000)).toBe(true);
+        expect(result(c)?.entries[0]?.status).toBe('FINISHED');
+        expect(result(c)?.entries.every(e => e.status === 'FINISHED' ? e.finishTimeMs! <= BALANCE.race.hardLimitTicks * 1000 / BALANCE.network.simulationHz
+          : e.dnfReason === 'FINISH_WINDOW')).toBe(true);
         const snapshots = clients.map(peer => peer.messages.filter(m => m.type === 'race.snapshot').at(-1)?.snapshot);
         expect(snapshots.every(s => JSON.stringify(s?.players) === JSON.stringify(snapshots[0]?.players))).toBe(true);
         expect(c.messages.filter(m => m.type === 'race.snapshot').at(-1)?.snapshot.self?.memberId).toBe(c.session.memberId);
@@ -131,7 +134,7 @@ describe('friend race through HTTP and actual independent WebSockets', () => {
     expect(b.messages.filter(m => m.type === 'race.snapshot').at(-1)?.snapshot.players.find(p => p.memberId === a.session.memberId)).toMatchObject({ status: 'DNF', dnfReason: 'DISCONNECTED' });
     const expired = await h.connect(a.session);
     expect(expired.messages.some(m => m.type === 'error' && ['INVALID_TOKEN', 'SESSION_EXPIRED'].includes(m.code))).toBe(true);
-    await h.advance(160000);
+    await h.advance(BALANCE.race.hardLimitTicks * 1000 / BALANCE.network.simulationHz);
     expect(result(b)?.entries.find(e => e.memberId === a.session.memberId)?.dnfReason).toBe('DISCONNECTED');
   });
 

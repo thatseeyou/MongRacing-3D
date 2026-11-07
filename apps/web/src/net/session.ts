@@ -207,11 +207,11 @@ export class Session {
     finally { this.items.pending = false; }
   }
 
-  input(axis: -1 | 0 | 1) {
+  input(axis: -1 | 0 | 1, throttle: -1 | 0 | 1, jump: boolean) {
     const raceId = this.view.room?.raceContext?.raceId;
     if (this.view.connection !== 'connected' || this.view.room?.phase !== 'RACING' || !raceId || !this.snapshot?.players.some(p => p.memberId === this.memberId && p.status === 'ACTIVE')) return null;
     const seq = ++this.inputSeq;
-    this.send({ v: 1, type: 'input', connectionId: this.connectionId, raceId, inputSeq: seq, axis });
+    this.send({ v: 1, type: 'input', connectionId: this.connectionId, raceId, inputSeq: seq, axis, throttle, jump });
     return seq;
   }
 

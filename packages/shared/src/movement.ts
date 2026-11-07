@@ -15,8 +15,8 @@ export function clampToRoad(d: number, vD: number, width: number, radius = BALAN
 
 export function moveLateral(
   state: LateralState, axis: Axis, dt: number, width: number,
-  movement: BalanceConfig['movement'] = BALANCE.movement,
+  movement: BalanceConfig['movement'] = BALANCE.movement, drift = 0, airborne = false,
 ): LateralState {
-  const vD = moveTowards(state.vD, axis * movement.lateralMaxSpeedMps, movement.lateralAccelerationMps2 * dt);
-  return clampToRoad(state.d + vD * dt, vD, width, movement.collisionRadiusM);
+  const vD = airborne ? state.vD : moveTowards(state.vD, axis * movement.lateralMaxSpeedMps, movement.lateralAccelerationMps2 * dt);
+  return clampToRoad(state.d + (vD + drift) * dt, vD, width, movement.collisionRadiusM);
 }

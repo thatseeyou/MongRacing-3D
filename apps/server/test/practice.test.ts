@@ -5,13 +5,14 @@ import { PracticeRace } from '../src/races/practice.js';
 const member: MemberView = { memberId: 'member', nickname: '연습자', vehicleId: 'car', displayNumber: 1,
   ready: true, connected: true, joinedOrder: 1, seatState: 'racer', reconnectDeadlineMs: null };
 const stepMs = 1000 / BALANCE.network.simulationHz;
+const straight = { ...BALANCE.movement, driftScale: 0, edgeSpeedRatio: 1 };
 
 describe('server-authoritative practice', () => {
   it('crosses 1800m at 150 seconds with sub-tick interpolation', () => {
-    const race = new PracticeRace('race', 3000, member, { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: BALANCE.race.hardLimitTicks, obstacles: [] });
+    const race = new PracticeRace('race', 3000, member, { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: BALANCE.race.hardLimitTicks, obstacles: [], movement: straight });
     race.advance(2999);
     expect(race.tick).toBe(0);
-    for (let tick = 1; tick <= 5401 && !race.result; tick++) race.advance(3000 + tick * stepMs);
+    for (let tick = 1; tick <= BALANCE.race.hardLimitTicks + 1 && !race.result; tick++) race.advance(3000 + tick * stepMs);
     expect(race.result?.outcome).toBe('COMPLETED');
     expect(race.result?.entries[0]?.finishTimeMs).toBeCloseTo(150000, 5);
     expect(race.result?.entries[0]?.finalS).toBe(COURSE.lengthM);
@@ -19,9 +20,9 @@ describe('server-authoritative practice', () => {
   });
 
   it('clamps against narrowing road without blocking forward motion', () => {
-    const race = new PracticeRace('race', 0, member);
+    const race = new PracticeRace('race', 0, member, { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: BALANCE.race.hardLimitTicks, movement: straight });
     for (let tick = 1; tick <= 1900; tick++) {
-      race.inputAxis(-1, tick, tick * stepMs);
+      race.input({ axis: -1, throttle: 0, jump: false }, tick, tick * stepMs);
       race.advance(tick * stepMs);
       expect(Math.abs(race.player.d)).toBeLessThanOrEqual(courseSampler.widthAt(race.player.s) / 2 - 0.6 + 1e-9);
     }
@@ -31,13 +32,13 @@ describe('server-authoritative practice', () => {
 
   it('rejects old sequence numbers and neutralizes stale/disconnected input', () => {
     const race = new PracticeRace('race', 0, member);
-    race.inputAxis(1, 10, 0);
-    race.inputAxis(-1, 9, 0);
+    race.input({ axis: 1, throttle: 0, jump: false }, 10, 0);
+    race.input({ axis: -1, throttle: 0, jump: false }, 9, 0);
     for (let tick = 1; tick <= 30; tick++) race.advance(tick * stepMs);
     expect(race.player.d).toBeGreaterThan(0);
     expect(race.player.vD).toBe(0);
     expect(race.lastProcessedInputSeq).toBe(10);
-    race.inputAxis(1, 11, 1000);
+    race.input({ axis: 1, throttle: 0, jump: false }, 11, 1000);
     race.setConnected(false);
     race.advance(1034);
     expect(race.player.vD).toBe(0);
@@ -60,7 +61,7 @@ describe('server-authoritative practice', () => {
 
   it('does not change a finished result after disconnect', () => {
     const race = new PracticeRace('race', 0, member);
-    for (let tick = 1; tick <= 5401 && !race.result; tick++) race.advance(tick * stepMs);
+    for (let tick = 1; tick <= BALANCE.race.hardLimitTicks + 1 && !race.result; tick++) race.advance(tick * stepMs);
     race.dnf('DISCONNECTED');
     expect(race.result?.entries[0]?.status).toBe('FINISHED');
   });

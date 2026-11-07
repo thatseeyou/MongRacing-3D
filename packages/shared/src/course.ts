@@ -5,6 +5,7 @@ export interface CourseSampler {
   lengthM: number;
   centerAt(s: number): CoursePoint;
   headingAt(s: number): number;
+  curvatureAt(s: number): number;
   widthAt(s: number): number;
   worldAt(s: number, d: number): CoursePoint;
   sectionAt(s: number): CourseConfig['sections'][number];
@@ -18,6 +19,14 @@ function interpolate<T extends { s: number }>(keys: T[], s: number, get: (key: T
   const a = keys[nextIndex - 1]!;
   const b = keys[nextIndex]!;
   return get(a) + (get(b) - get(a)) * ((s - a.s) / (b.s - a.s));
+}
+
+// Heading is linear between keys, so curvature is the constant slope of the surrounding key pair.
+function slope<T extends { s: number }>(keys: T[], s: number, get: (key: T) => number): number {
+  const next = keys.findIndex((key) => key.s > s);
+  const index = next === -1 ? keys.length - 1 : Math.max(1, next);
+  const a = keys[index - 1]!, b = keys[index]!;
+  return (get(b) - get(a)) / (b.s - a.s);
 }
 
 function integrateCenterline(course: CourseConfig, headingAt: (s: number) => number) {
@@ -44,10 +53,11 @@ function integrateCenterline(course: CourseConfig, headingAt: (s: number) => num
 export function createCourseSampler(course: CourseConfig = COURSE): CourseSampler {
   const limit = (s: number) => clamp(s, 0, course.lengthM);
   const headingAt = (s: number) => interpolate(course.centerline.headingKeysDegrees, limit(s), (key) => key.heading) * Math.PI / 180;
+  const curvatureAt = (s: number) => slope(course.centerline.headingKeysDegrees, limit(s), (key) => key.heading) * Math.PI / 180;
   const widthAt = (s: number) => interpolate(course.widthKeysM, limit(s), (key) => key.width);
   const centerAt = integrateCenterline(course, headingAt);
   return {
-    lengthM: course.lengthM, centerAt, headingAt, widthAt,
+    lengthM: course.lengthM, centerAt, headingAt, curvatureAt, widthAt,
     worldAt(s, d) {
       const center = centerAt(s);
       const heading = headingAt(s);

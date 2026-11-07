@@ -5,7 +5,7 @@ import {
 } from '../src/index';
 
 describe('공통 계약 검증', () => {
-  const input = { v: 1, type: 'input', connectionId: 'connection', raceId: 'race', inputSeq: 1, axis: -1 };
+  const input = { v: 1, type: 'input', connectionId: 'connection', raceId: 'race', inputSeq: 1, axis: -1, throttle: 1, jump: false };
 
   it('의도만 담은 입력과 명세 명령을 수락한다', () => {
     expect(ClientMessageSchema.safeParse(input).success).toBe(true);
@@ -16,7 +16,7 @@ describe('공통 계약 검증', () => {
   });
 
   it.each([
-    { axis: 2 }, { axis: NaN }, { axis: Infinity }, { inputSeq: 0 }, { inputSeq: 1.5 },
+    { axis: 2 }, { axis: NaN }, { axis: Infinity }, { inputSeq: 0 }, { inputSeq: 1.5 }, { throttle: 2 }, { throttle: undefined }, { jump: 1 },
     { s: 1800 }, { v: 2 }, { type: 'finish' }, { inputSeq: Number.MAX_SAFE_INTEGER + 1 },
   ])('잘못된 입력 %j를 거부한다', (change) => {
     expect(ClientMessageSchema.safeParse({ ...input, ...change }).success).toBe(false);
@@ -46,6 +46,7 @@ describe('공통 계약 검증', () => {
       status: 'ACTIVE', connected: true, s: 0, d: 0, vS: 12, vD: 0, liveOrder: 1,
       finishTimeMs: null, finishRank: null, dnfReason: null, windUntilTick: 0, cloudUntilTick: 0,
       shieldUntilTick: 0, shieldCharges: 0, slowUntilTick: 0, slowMultiplier: 1, protectedUntilTick: 0,
+      airUntilTick: 0, jumpReadyTick: 0, draftCharge: 0,
     };
     const snapshot = {
       raceId: 'race', snapshotId: 0, tick: 0, serverTimeMs: 1000, mode: 'practice',
@@ -57,6 +58,7 @@ describe('공통 계약 검증', () => {
     expect(ServerMessageSchema.safeParse({ v: 1, type: 'race.snapshot', serverTimeMs: 1000, snapshot }).success).toBe(true);
     expect(SnapshotSchema.safeParse({ ...snapshot, players: [{ ...player, heldItem: snapshot.self.heldItem }] }).success).toBe(false);
     expect(SnapshotSchema.safeParse({ ...snapshot, players: [{ ...player, d: NaN }] }).success).toBe(false);
+    expect(SnapshotSchema.safeParse({ ...snapshot, players: [{ ...player, draftCharge: 1.5 }] }).success).toBe(false);
     expect(SnapshotSchema.safeParse({ ...snapshot, self: { ...snapshot.self, consumedGateIds: ['gate-15'] } }).success).toBe(false);
   });
 
@@ -71,8 +73,8 @@ describe('공통 계약 검증', () => {
 
 describe('설정 단일 원본과 불변식', () => {
   it('원본 설정을 읽고 150초 기본 코스를 유지한다', () => {
-    expect(BALANCE.configVersion).toBe('balance-1.0.0');
-    expect(COURSE.courseVersion).toBe('course-1.0.0');
+    expect(BALANCE.configVersion).toBe('balance-2.0.0');
+    expect(COURSE.courseVersion).toBe('course-2.0.0');
     expect(COURSE.lengthM / BALANCE.movement.baseSpeedMps).toBe(150);
     expect(() => validateGameConfig(BALANCE, COURSE)).not.toThrow();
   });

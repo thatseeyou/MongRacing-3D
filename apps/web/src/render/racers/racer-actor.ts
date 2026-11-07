@@ -7,6 +7,7 @@ import { disposeNameplate, nameplate } from './nameplate';
 import { common, RACER_COLORS } from './rig-parts';
 import { buildVehicle, type VehicleRig } from './vehicle-models';
 
+const JUMP_HEIGHT = 1.6;
 const LEAN: Record<string, number> = { car: 0.035, carriage: 0.03, bicycle: 0.1, motorcycle: 0.12, horse: 0.05, scooter: 0.09 };
 const REAR = [new Vector3(0.42, 0.45, -0.95), new Vector3(-0.42, 0.45, -0.95)];
 const SHARED = new Set<Material>(Object.values(common));
@@ -46,7 +47,8 @@ export class RacerActor {
     this.lift += ((v.cloud ? 0.5 : 0) - this.lift) * Math.min(1, dt * 6);
     placeOnCourse(this.group, v.s, v.d);
     const moving = v.vS > 0.5;
-    this.body.position.y = this.lift + (moving ? Math.abs(Math.sin(time * 11 + v.number)) * 0.04 : 0);
+    const bob = moving && !v.air ? Math.abs(Math.sin(time * 11 + v.number)) * 0.04 : 0;
+    this.body.position.y = this.lift + bob + Math.sin(Math.PI * v.air) * JUMP_HEIGHT;
     this.body.rotation.z += (Math.max(-0.35, Math.min(0.35, v.vD * LEAN[v.vehicle]!)) - this.body.rotation.z) * Math.min(1, dt * 8);
     this.body.visible = !v.protect || Math.floor(time * 14) % 2 === 0;
     this.spin += v.vS * dt;
@@ -59,7 +61,7 @@ export class RacerActor {
   private updateTrails(v: RacerVisual) {
     this.group.updateMatrixWorld(true);
     lateralAxis(v.s, this.side);
-    this.trails.forEach((trail, i) => trail.update(v.wind && !v.hidden, this.body.localToWorld(this.rear.copy(REAR[i]!)), this.side));
+    this.trails.forEach((trail, i) => trail.update((v.wind || v.draft) && !v.hidden, this.body.localToWorld(this.rear.copy(REAR[i]!)), this.side));
   }
 
   sampleRear(out: Vector3) { return this.body.localToWorld(out.copy(REAR[0]!).setX(0)); }
