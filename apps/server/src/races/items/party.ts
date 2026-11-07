@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { BALANCE, COURSE, isAirborne, type RacerView, type RaceEvent, type Position } from '@mong-racing/shared';
+import { BALANCE, isAirborne, type CourseConfig, type PickupGate, type RacerView, type RaceEvent, type Position } from '@mong-racing/shared';
 import { Inventory } from './inventory.js';
 import { expireEffects } from './effects.js';
 import { activate, type Entities } from './use.js';
@@ -13,8 +13,8 @@ export class PartyRules {
   private ground = new GroundContacts();
   private uses: Use[] = [];
   constructor(private players: RacerView[], private emit: (event: RaceEvent, tick: number) => void,
-    private roll: () => number = () => randomInt(100), private obstacles = COURSE.obstacles) {
-    players.forEach(p => this.inventories.set(p.memberId, new Inventory()));
+    gates: PickupGate[], private obstacles: CourseConfig['obstacles'], private roll: () => number = () => randomInt(100)) {
+    players.forEach(p => this.inventories.set(p.memberId, new Inventory(gates)));
   }
   queue(memberId: string, instanceId: string, done: Use['done']): void { this.uses.push({ memberId, instanceId, done }); }
   rejectPending(): void { this.uses.splice(0).forEach(u => u.done('NOT_RACING')); }

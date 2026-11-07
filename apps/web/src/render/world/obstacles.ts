@@ -1,8 +1,8 @@
 import { AdditiveBlending, BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, TorusGeometry, type BufferGeometry } from 'three';
-import { COURSE } from '@mong-racing/shared';
 import { merge, part } from '../geometry';
 import { hdr, sceneryMaterial } from '../materials';
-import { placeOnCourse, seeded } from '../space';
+import { seeded } from '../math';
+import type { CourseSpace } from '../space';
 
 const basket = (color: string) => [
   part(new CylinderGeometry(0.75, 0.55, 0.8, 12, 1, true), color, { at: [0, 0.4, 0] }),
@@ -37,9 +37,9 @@ export class Obstacles {
   readonly group = new Group();
   private warn = new MeshBasicMaterial({ color: hdr('#ff7a45', 1.5), blending: AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.6 });
 
-  constructor() {
+  constructor(space: CourseSpace) {
     const ring = new RingGeometry(0.92, 1.05, 40), cache = new Map<string, BufferGeometry>();
-    for (const obstacle of COURSE.obstacles) {
+    for (const obstacle of space.course.config.obstacles) {
       const build = MODELS[obstacle.visual];
       if (!build) throw new Error(`unknown obstacle visual: ${obstacle.visual}`);
       if (!cache.has(obstacle.visual)) cache.set(obstacle.visual, build());
@@ -48,7 +48,7 @@ export class Obstacles {
       body.castShadow = true;
       base.rotation.x = -Math.PI / 2; base.position.y = 0.04; base.scale.setScalar(obstacle.radiusM);
       root.add(body, base);
-      placeOnCourse(root, obstacle.s, obstacle.d);
+      space.placeOnCourse(root, obstacle.s, obstacle.d);
       this.group.add(root);
     }
   }

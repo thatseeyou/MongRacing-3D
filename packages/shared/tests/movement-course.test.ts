@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, COURSE, courseSampler, clampToRoad, moveLateral } from '../src/index';
+import { BALANCE, COURSE_IDS, clampToRoad, getCourse, moveLateral } from '../src/index';
+
+const { road: courseSampler } = getCourse('cloud-road');
 
 describe('서버와 브라우저 공통 횡이동', () => {
   it('고정 dt로 가속 후 최대 횡속도에 도달한다', () => {
@@ -43,7 +45,8 @@ describe('코스 샘플러', () => {
     expect(courseSampler.sectionAt(1800).id).toBe('cloud-garden');
   });
 
-  it('누적 중심선 길이 오차가 0.1% 이하다', () => {
+  it.each(COURSE_IDS)('%s: 누적 중심선 길이 오차가 0.1% 이하다', (id) => {
+    const { config: COURSE, road: courseSampler } = getCourse(id);
     let distance = 0;
     for (let s = 0; s < COURSE.lengthM; s++) {
       const a = courseSampler.centerAt(s);

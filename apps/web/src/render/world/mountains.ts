@@ -1,5 +1,6 @@
 import { BufferAttribute, Color, ConeGeometry, InstancedMesh, Matrix4, Quaternion, ShaderMaterial, Vector3 } from 'three';
-import { COURSE_LENGTH, coursePoint, seeded } from '../space';
+import { seeded } from '../math';
+import type { CourseSpace } from '../space';
 import { jitter } from '../geometry';
 import type { Palette } from '../theme';
 
@@ -39,9 +40,9 @@ function mountainGeometry() {
   return geometry;
 }
 
-function placements(count: number) {
-  const random = seeded(21), course = Array.from({ length: 40 }, (_, i) => coursePoint(i * COURSE_LENGTH / 39, 0));
-  const center = coursePoint(COURSE_LENGTH / 2, 0), result: Matrix4[] = [];
+function placements(count: number, space: CourseSpace) {
+  const random = seeded(21), course = Array.from({ length: 40 }, (_, i) => space.coursePoint(i * space.length / 39, 0));
+  const center = space.coursePoint(space.length / 2, 0), result: Matrix4[] = [];
   while (result.length < count) {
     const angle = random() * Math.PI * 2, distance = 500 + random() * 1300;
     const at = new Vector3(center.x + Math.cos(angle) * distance, -70, center.z + Math.sin(angle) * distance * 1.4);
@@ -56,10 +57,10 @@ export class Mountains {
   readonly mesh: InstancedMesh;
   private uniforms = { uTint: { value: new Color() }, uHaze: { value: new Color() }, uCamera: { value: new Vector3() } };
 
-  constructor(count: number) {
+  constructor(count: number, space: CourseSpace) {
     const material = new ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, vertexColors: true, fog: false });
     this.mesh = new InstancedMesh(mountainGeometry(), material, count);
-    placements(count).forEach((m, i) => this.mesh.setMatrixAt(i, m));
+    placements(count, space).forEach((m, i) => this.mesh.setMatrixAt(i, m));
     this.mesh.frustumCulled = false;
   }
 

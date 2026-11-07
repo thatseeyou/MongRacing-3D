@@ -1,6 +1,6 @@
 import { CircleGeometry, Color, Group, Mesh, ShaderMaterial, SphereGeometry, Sprite, Vector3, MeshBasicMaterial } from 'three';
 import type { InkView, WispView } from '@mong-racing/shared';
-import { coursePoint, placeOnCourse } from '../space';
+import type { CourseSpace } from '../space';
 import { haloMaterial, hdr } from '../materials';
 import type { Particles } from './particles';
 
@@ -34,12 +34,12 @@ export class Hazards {
 
   constructor(private glow: Particles) {}
 
-  update(inks: InkView[], wisps: WispView[], tick: number, dt: number, time: number, targetOf: (id: string) => Vector3 | null) {
-    this.syncInks(inks, tick, dt, time);
-    this.syncWisps(wisps, tick, targetOf);
+  update(space: CourseSpace, inks: InkView[], wisps: WispView[], tick: number, dt: number, time: number, targetOf: (id: string) => Vector3 | null) {
+    this.syncInks(space, inks, tick, dt, time);
+    this.syncWisps(space, wisps, tick, targetOf);
   }
 
-  private syncInks(inks: InkView[], tick: number, dt: number, time: number) {
+  private syncInks(space: CourseSpace, inks: InkView[], tick: number, dt: number, time: number) {
     const live = new Set(inks.map(i => i.entityId));
     for (const [id, ink] of this.inks) if (!live.has(id)) { this.group.remove(ink.group); ink.material.dispose(); this.inks.delete(id); }
     for (const view of inks) {
@@ -48,7 +48,7 @@ export class Hazards {
         const material = inkMaterial(), mesh = new Mesh(this.disc, material), group = new Group();
         mesh.rotation.x = -Math.PI / 2;
         group.add(mesh);
-        placeOnCourse(group, view.s, view.d, 0.05);
+        space.placeOnCourse(group, view.s, view.d, 0.05);
         this.group.add(group);
         ink = { group, material, age: 0 };
         this.inks.set(view.entityId, ink);
@@ -60,7 +60,7 @@ export class Hazards {
     }
   }
 
-  private syncWisps(wisps: WispView[], tick: number, targetOf: (id: string) => Vector3 | null) {
+  private syncWisps(space: CourseSpace, wisps: WispView[], tick: number, targetOf: (id: string) => Vector3 | null) {
     const live = new Set(wisps.map(w => w.entityId));
     for (const [id, wisp] of this.wisps) if (!live.has(id)) { this.burst(wisp.last); this.group.remove(wisp.group); this.wisps.delete(id); }
     for (const view of wisps) {
@@ -73,7 +73,7 @@ export class Hazards {
         wisp = { group, last: new Vector3() };
         this.wisps.set(view.entityId, wisp);
       }
-      const from = coursePoint(view.launchS, view.launchD, 1.3), target = targetOf(view.targetId);
+      const from = space.coursePoint(view.launchS, view.launchD, 1.3), target = targetOf(view.targetId);
       const to = target ? target.clone().setY(target.y + 1.1) : from;
       const t = Math.min(1, Math.max(0, (tick - view.launchTick) / Math.max(1, view.impactTick - view.launchTick)));
       wisp.group.position.lerpVectors(from, to, t * t * (3 - 2 * t)).y += Math.sin(Math.PI * t) * 3;
@@ -87,7 +87,8 @@ export class Hazards {
   }
 
   clear() {
-    this.syncInks([], 0, 0, 0);
+    for (const ink of this.inks.values()) { this.group.remove(ink.group); ink.material.dispose(); }
+    this.inks.clear();
     for (const wisp of this.wisps.values()) this.group.remove(wisp.group);
     this.wisps.clear();
   }

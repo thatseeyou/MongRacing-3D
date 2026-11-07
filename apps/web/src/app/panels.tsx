@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { PublicRoomResponse, RaceResult, RoomState, VehicleId } from '@mong-racing/shared';
+import { COURSE_IDS, COURSES, type CourseId, type PublicRoomResponse, type RaceResult, type RoomState, type VehicleId } from '@mong-racing/shared';
 import { RACER_COLORS } from '../render/racers/rig-parts';
 import { useThumbnails, vehicles, VehiclePicker, VehicleThumb } from './vehicles';
 import { previewName, savedName } from './names';
+import { CoursePicker } from './courses';
 
 export function formatTime(ms: number) {
   const centis = Math.floor(ms / 10);
@@ -35,10 +36,10 @@ export function Home({ pending, invitation, invitationInfo, onCreate }: {
   const [vehicleId, setVehicleId] = useState<VehicleId>('car');
   return <main className="home">
     <section className="hero">
-      <span className="eyebrow">CLOUD ROAD · 3D DREAM RACING</span>
+      <span className="eyebrow">DREAM ROADS · 3D DREAM RACING</span>
       <h1 className="title"><span className="title-mark">夢</span> Racing</h1>
-      <p className="tagline">구름 위로 이어진 한 폭의 길. 친구들과 같은 꿈을 달려요.</p>
-      <p className="route">그림 마을 → 꽃다리 → 대나무숲 → 구름 정원</p>
+      <p className="tagline">구름 위로 이어진 세 갈래 꿈길. 친구들과 같은 꿈을 달려요.</p>
+      <p className="route">{COURSE_IDS.map(id => COURSES[id].displayName).join(' · ')}</p>
     </section>
     <form className="glass home-card" onSubmit={e => { e.preventDefault(); onCreate(nickname, vehicleId); }}>
       {invitation && <p className="invitation" role="status">{invitationText(invitationInfo)}</p>}
@@ -46,13 +47,13 @@ export function Home({ pending, invitation, invitationInfo, onCreate }: {
       <input id="nickname" value={nickname} maxLength={16} required autoComplete="nickname" onChange={e => { setTouched(true); setNickname(e.target.value); }} />
       <VehiclePicker value={vehicleId} onChange={setVehicleId} />
       <button className="primary" disabled={pending || !nickname.trim()}>{pending ? '연결 준비 중…' : invitation ? '초대받은 방 입장' : '꿈의 방 만들기'} <span aria-hidden="true">→</span></button>
-      <p className="small">PC 키보드 · 자동 전진 · 약 2분 30초 · 최대 8인</p>
+      <p className="small">PC 키보드 · 자동 전진 · 코스당 약 2~3분 · 최대 8인</p>
     </form>
   </main>;
 }
 
-export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpdate, onKick }: {
-  room: RoomState; memberId: string; pending: boolean; ready: boolean; onStart: () => void;
+export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpdate, onKick, onCourse }: {
+  room: RoomState; memberId: string; pending: boolean; ready: boolean; onStart: () => void; onCourse: (id: CourseId) => void;
   onReady: (ready: boolean) => void; onUpdate: (nickname: string, vehicleId: VehicleId) => void; onKick: (id: string) => void;
 }) {
   const member = room.members.find(m => m.memberId === memberId)!;
@@ -65,7 +66,9 @@ export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpda
   const link = location.origin + room.invitePath;
   return <section className="glass lobby" aria-label="대기실">
     <span className="eyebrow">{solo ? 'PRACTICE · 혼자 달려보기' : `FRIENDS · ${room.members.length}명 함께`}</span>
-    <h2>청운길로 떠날까요?</h2>
+    <h2>어느 꿈길로 떠날까요?</h2>
+    <CoursePicker value={room.courseId} editable={host && !pending} onChange={onCourse} />
+    {!host && <p className="small">코스는 방장이 골라요.</p>}
     <div className="invite"><input aria-label="초대 링크" readOnly value={link} />
       <button onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => setCopied(false))}>{copied ? '복사 완료' : '초대 링크 복사'}</button></div>
     <ul className="members">{room.members.map(m => <li key={m.memberId} className={m.memberId === memberId ? 'self' : ''}>
@@ -85,8 +88,8 @@ export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpda
   </section>;
 }
 
-export function Result({ result, memberId, pending, host, solo, onRestart, onLobby }: {
-  result: RaceResult; memberId: string; pending: boolean; host: boolean; solo: boolean; onRestart: () => void; onLobby: () => void;
+export function Result({ result, courseId, memberId, pending, host, solo, onRestart, onLobby }: {
+  result: RaceResult; courseId: CourseId; memberId: string; pending: boolean; host: boolean; solo: boolean; onRestart: () => void; onLobby: () => void;
 }) {
   const entry = result.entries.find(e => e.memberId === memberId);
   const completed = result.outcome === 'COMPLETED' && entry?.status === 'FINISHED';
@@ -96,7 +99,7 @@ export function Result({ result, memberId, pending, host, solo, onRestart, onLob
     <h2>{result.mode === 'race' ? (entry?.rank === 1 ? '가장 먼저 꿈에 닿았어요!' : '함께 달린 꿈의 기록') : completed ? '한 편의 꿈을 완주했어요.' : '연습을 마쳤어요.'}</h2>
     {entry?.rank && result.mode === 'race' && <strong className="rank">{entry.rank}<small>위</small></strong>}
     <strong className="time" data-testid="finish-time">{entry?.finishTimeMs != null ? <TimeText ms={entry.finishTimeMs} /> : '기록 없음'}</strong>
-    <p className="small">{completed ? '1,800m · 나의 완주 기록' : `종료 사유: ${entry?.dnfReason ?? result.reason ?? result.outcome}`}</p>
+    <p className="small">{completed ? `${COURSES[courseId].displayName} ${COURSES[courseId].lengthM.toLocaleString()}m · 나의 완주 기록` : `종료 사유: ${entry?.dnfReason ?? result.reason ?? result.outcome}`}</p>
     {result.mode === 'race' && <table><thead><tr><th>순위</th><th>참가자</th><th>기록</th></tr></thead><tbody>{result.entries.map(e =>
       <tr key={e.memberId} className={e.memberId === memberId ? 'self' : ''}><td>{e.rank ?? 'DNF'}</td>
         <td><span className="number" style={badge(e.displayNumber)}>{e.displayNumber}</span>{e.nickname} · {vehicles[e.vehicleId]}</td>

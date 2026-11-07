@@ -1,4 +1,5 @@
 import { Group, type Vector3 } from 'three';
+import type { CourseSpace } from '../space';
 import type { RacerVisual } from '../types';
 import { RacerActor } from './racer-actor';
 
@@ -7,7 +8,7 @@ export class Racers {
   readonly trails = new Group();
   private actors = new Map<string, RacerActor>();
 
-  sync(visuals: RacerVisual[], dt: number, time: number) {
+  sync(space: CourseSpace, visuals: RacerVisual[], dt: number, time: number) {
     const seen = new Set<string>();
     for (const v of visuals) {
       seen.add(v.id);
@@ -18,7 +19,7 @@ export class Racers {
         this.actors.set(v.id, actor);
         this.group.add(actor.group);
       }
-      actor.update(v, dt, time);
+      actor.update(space, v, dt, time);
     }
     for (const id of [...this.actors.keys()]) if (!seen.has(id)) this.remove(id);
   }

@@ -1,11 +1,11 @@
-import type { MemberView } from '@mong-racing/shared';
+import type { Course, MemberView } from '@mong-racing/shared';
 import { Race, type DriveInput, type RaceRules } from './race.js';
 
 // Preserve the solo harness while both modes use the same simulation.
 export class PracticeRace {
   private race: Race;
-  constructor(raceId: string, startAtMs: number, member: MemberView, rules?: RaceRules) {
-    this.race = new Race(raceId, startAtMs, [member], 'practice', rules);
+  constructor(raceId: string, startAtMs: number, member: MemberView, course: Course, rules?: RaceRules) {
+    this.race = new Race(raceId, startAtMs, [member], 'practice', course, rules);
   }
   get player() { return this.race.players[0]!; }
   get tick() { return this.race.tick; }

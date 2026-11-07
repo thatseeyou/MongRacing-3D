@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NonnegativeSchema,
+  CourseIdSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NonnegativeSchema,
   PhaseSchema, RacerStatusSchema, SequenceSchema, TickSchema, VehicleIdSchema,
 } from './primitives';
 
@@ -14,12 +14,12 @@ export const MemberViewSchema = z.strictObject({
 });
 export const RaceContextSchema = z.strictObject({
   raceId: IdSchema, mode: ModeSchema, rosterIds: z.array(IdSchema).max(8), loadedIds: z.array(IdSchema).max(8),
-  courseId: z.literal('cloud-road'), courseVersion: IdSchema, configVersion: IdSchema,
+  courseId: CourseIdSchema, courseVersion: IdSchema, configVersion: IdSchema,
   assetManifestHash: IdSchema, loadingDeadlineMs: NonnegativeSchema, startAtMs: NonnegativeSchema.nullable(),
 });
 export const RoomStateSchema = z.strictObject({
   roomId: IdSchema, invitePath: z.string().min(1), revision: SequenceSchema, phase: PhaseSchema,
-  hostMemberId: IdSchema.nullable(), members: z.array(MemberViewSchema).max(8),
+  hostMemberId: IdSchema.nullable(), courseId: CourseIdSchema, members: z.array(MemberViewSchema).max(8),
   raceContext: RaceContextSchema.nullable(), phaseReason: z.string().nullable(),
 });
 export const RacerViewSchema = z.strictObject({

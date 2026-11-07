@@ -7,6 +7,7 @@ export const SequenceSchema = z.number().int().nonnegative();
 export const VehicleIdSchema = z.enum(['car', 'carriage', 'bicycle', 'motorcycle', 'horse', 'scooter']);
 export const ItemIdSchema = z.enum(['wind', 'ink', 'talisman', 'wisp', 'cloud']);
 export const PhaseSchema = z.enum(['LOBBY', 'LOADING', 'COUNTDOWN', 'RACING', 'RESULTS', 'CLOSED']);
+export const CourseIdSchema = z.enum(['cloud-road', 'bamboo-pass', 'moon-lake']);
 export const ModeSchema = z.enum(['race', 'practice']);
 export const RacerStatusSchema = z.enum(['ACTIVE', 'FINISHED', 'DNF']);
 export const DnfReasonSchema = z.enum(['TIME_LIMIT', 'FINISH_WINDOW', 'DISCONNECTED', 'LEFT']);
@@ -23,6 +24,7 @@ export const NicknameSchema = z.string().max(120).transform((value) => value.nor
 export type VehicleId = z.infer<typeof VehicleIdSchema>;
 export type ItemId = z.infer<typeof ItemIdSchema>;
 export type Phase = z.infer<typeof PhaseSchema>;
+export type CourseId = z.infer<typeof CourseIdSchema>;
 export type Mode = z.infer<typeof ModeSchema>;
 export type RacerStatus = z.infer<typeof RacerStatusSchema>;
 export type DnfReason = z.infer<typeof DnfReasonSchema>;

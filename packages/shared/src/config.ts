@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import assetVersion from './asset-version.json' with { type: 'json' };
 import balanceData from '../../../docs/config/balance.v1.json' with { type: 'json' };
-import courseData from '../../../docs/config/course.v1.json' with { type: 'json' };
-import { ItemIdSchema, VehicleIdSchema } from './primitives';
+import cloudRoad from '../../../docs/config/courses/cloud-road.v1.json' with { type: 'json' };
+import bambooPass from '../../../docs/config/courses/bamboo-pass.v1.json' with { type: 'json' };
+import moonLake from '../../../docs/config/courses/moon-lake.v1.json' with { type: 'json' };
+import { CourseIdSchema, ItemIdSchema, VehicleIdSchema, type CourseId } from './primitives';
 
 const positive = z.number().finite().positive();
 const ticks = z.number().int().positive();
@@ -54,13 +56,13 @@ export const BalanceConfigSchema = z.strictObject({
 
 const distance = z.number().finite().nonnegative();
 export const CourseConfigSchema = z.strictObject({
-  schemaVersion: z.literal(1), courseId: z.literal('cloud-road'), courseVersion: z.string().min(1),
+  schemaVersion: z.literal(1), courseId: CourseIdSchema, courseVersion: z.string().min(1),
   displayName: z.string().min(1), lengthM: positive,
   centerline: z.strictObject({ method: z.literal('integrate-unit-heading-midpoint'), sampleStepM: positive,
     headingKeysDegrees: z.array(z.strictObject({ s: distance, heading: z.number().finite() })).min(2) }),
   widthKeysM: z.array(z.strictObject({ s: distance, width: positive })).min(2),
   sections: z.array(z.strictObject({ id: z.string().min(1), startS: distance, endS: positive })).min(1),
-  pickupGateDistancesM: z.array(positive),
+  pickupGateDistancesM: z.array(positive).length(14),
   obstacles: z.array(z.strictObject({ id: z.string().min(1), s: distance, d: z.number().finite(), radiusM: positive, visual: z.string().min(1) })),
 }).superRefine((value, ctx) => {
   const fail = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message });
@@ -86,13 +88,19 @@ export type CourseConfig = z.infer<typeof CourseConfigSchema>;
 export const loadBalanceConfig = (value: unknown): BalanceConfig => BalanceConfigSchema.parse(value);
 export const loadCourseConfig = (value: unknown): CourseConfig => CourseConfigSchema.parse(value);
 export const BALANCE = loadBalanceConfig(balanceData);
-export const COURSE = loadCourseConfig(courseData);
+export const COURSES: Readonly<Record<CourseId, CourseConfig>> = {
+  'cloud-road': loadCourseConfig(cloudRoad), 'bamboo-pass': loadCourseConfig(bambooPass), 'moon-lake': loadCourseConfig(moonLake),
+};
+export const COURSE_IDS = CourseIdSchema.options;
 export const CONFIG_VERSION = BALANCE.configVersion;
-export const COURSE_VERSION = COURSE.courseVersion;
 export const ASSET_MANIFEST_HASH = assetVersion.hash;
 
 export function validateGameConfig(balance: BalanceConfig, course: CourseConfig): void {
   if (course.widthKeysM.some((key) => key.width <= balance.movement.collisionRadiusM * 2)) throw new Error('도로 폭이 주행자보다 좁습니다.');
+  if (course.lengthM / balance.movement.baseSpeedMps * balance.network.simulationHz >= balance.race.hardLimitTicks) throw new Error('기본 속도로 제한 시간 안에 완주할 수 없습니다.');
   if (balance.items.weightsPercent.solo[ItemIdSchema.enum.wisp] !== 0) throw new Error('1인 연습에서 상대 공격을 추첨할 수 없습니다.');
 }
-validateGameConfig(BALANCE, COURSE);
+for (const [id, course] of Object.entries(COURSES)) {
+  if (course.courseId !== id) throw new Error(`코스 ID 불일치: ${id}`);
+  validateGameConfig(BALANCE, course);
+}

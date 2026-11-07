@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "courseId": "moon-lake",
+  "courseVersion": "course-1.0.0",
+  "displayName": "달빛 호숫길",
+  "lengthM": 2000,
+  "centerline": {
+    "method": "integrate-unit-heading-midpoint",
+    "sampleStepM": 1,
+    "headingKeysDegrees": [
+      {
+        "s": 0,
+        "heading": 0
+      },
+      {
+        "s": 60,
+        "heading": 0
+      },
+      {
+        "s": 160,
+        "heading": 30
+      },
+      {
+        "s": 260,
+        "heading": -10
+      },
+      {
+        "s": 360,
+        "heading": -40
+      },
+      {
+        "s": 460,
+        "heading": -10
+      },
+      {
+        "s": 540,
+        "heading": 20
+      },
+      {
+        "s": 660,
+        "heading": 70
+      },
+      {
+        "s": 780,
+        "heading": 110
+      },
+      {
+        "s": 880,
+        "heading": 90
+      },
+      {
+        "s": 980,
+        "heading": 30
+      },
+      {
+        "s": 1080,
+        "heading": -20
+      },
+      {
+        "s": 1180,
+        "heading": -80
+      },
+      {
+        "s": 1240,
+        "heading": -150
+      },
+      {
+        "s": 1320,
+        "heading": -130
+      },
+      {
+        "s": 1420,
+        "heading": -70
+      },
+      {
+        "s": 1540,
+        "heading": -20
+      },
+      {
+        "s": 1640,
+        "heading": 20
+      },
+      {
+        "s": 1740,
+        "heading": 40
+      },
+      {
+        "s": 1820,
+        "heading": 10
+      },
+      {
+        "s": 1900,
+        "heading": 0
+      },
+      {
+        "s": 2000,
+        "heading": 0
+      }
+    ]
+  },
+  "widthKeysM": [
+    {
+      "s": 0,
+      "width": 13
+    },
+    {
+      "s": 1150,
+      "width": 13
+    },
+    {
+      "s": 1180,
+      "width": 11
+    },
+    {
+      "s": 1340,
+      "width": 11
+    },
+    {
+      "s": 1370,
+      "width": 13
+    },
+    {
+      "s": 2000,
+      "width": 13
+    }
+  ],
+  "sections": [
+    {
+      "id": "flower-bridge",
+      "startS": 0,
+      "endS": 500
+    },
+    {
+      "id": "moonlit-lake",
+      "startS": 500,
+      "endS": 1450
+    },
+    {
+      "id": "cloud-garden",
+      "startS": 1450,
+      "endS": 2000
+    }
+  ],
+  "pickupGateDistancesM": [
+    130,
+    260,
+    390,
+    520,
+    650,
+    780,
+    910,
+    1040,
+    1170,
+    1300,
+    1430,
+    1560,
+    1690,
+    1820
+  ],
+  "obstacles": [
+    {
+      "id": "o01",
+      "s": 200,
+      "d": 3,
+      "radiusM": 0.8,
+      "visual": "flower-basket"
+    },
+    {
+      "id": "o02",
+      "s": 420,
+      "d": -3,
+      "radiusM": 0.8,
+      "visual": "flower-basket"
+    },
+    {
+      "id": "o03",
+      "s": 620,
+      "d": 0,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o04",
+      "s": 840,
+      "d": -3.5,
+      "radiusM": 0.8,
+      "visual": "small-cart"
+    },
+    {
+      "id": "o05",
+      "s": 1000,
+      "d": 3.5,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o06",
+      "s": 1220,
+      "d": -2,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o07",
+      "s": 1320,
+      "d": 2,
+      "radiusM": 0.8,
+      "visual": "small-cart"
+    },
+    {
+      "id": "o08",
+      "s": 1500,
+      "d": -3,
+      "radiusM": 0.8,
+      "visual": "flower-basket"
+    },
+    {
+      "id": "o09",
+      "s": 1660,
+      "d": 3,
+      "radiusM": 0.8,
+      "visual": "small-cart"
+    },
+    {
+      "id": "o10",
+      "s": 1860,
+      "d": 0,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    }
+  ]
+}

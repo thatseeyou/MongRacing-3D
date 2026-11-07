@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { BALANCE, COURSE, courseSampler } from '@mong-racing/shared';
+import { BALANCE, COURSES, type CourseId } from '@mong-racing/shared';
 import type { Hud } from '../game/frame';
 import { itemLabels, itemSymbols } from '../game/item-feedback';
 import { RACER_COLORS } from '../render/racers/rig-parts';
 import { TimeText } from './panels';
 import { Minimap } from './Minimap';
+import { sectionNames } from './courses';
 
-export const sectionNames: Record<string, string> = { village: '그림 마을', 'flower-bridge': '꽃다리', bamboo: '대나무숲', 'cloud-garden': '구름 정원' };
-const L = courseSampler.lengthM;
 
 function Speedometer({ speed, boosted }: { speed: number; boosted: boolean }) {
   const kmh = Math.round(speed * 3.6 * 2.5), ratio = Math.min(1, speed / (BALANCE.movement.baseSpeedMps * BALANCE.items.wind.speedMultiplier));
@@ -19,10 +18,11 @@ function Speedometer({ speed, boosted }: { speed: number; boosted: boolean }) {
   </div>;
 }
 
-function Progress({ s, section }: { s: number; section: string }) {
+function Progress({ s, section, courseId }: { s: number; section: string; courseId: CourseId }) {
+  const course = COURSES[courseId], L = course.lengthM;
   return <div className="progress glass">
-    <div className="progress-label"><span>청운길 · <b>{sectionNames[section]}</b></span><small data-testid="race-distance">{Math.floor(s).toLocaleString()} / {L.toLocaleString()} m</small></div>
-    <div className="bar">{COURSE.sections.slice(1).map(sec => <i key={sec.id} style={{ left: `${(sec.startS / L) * 100}%` }} />)}
+    <div className="progress-label"><span>{course.displayName} · <b>{sectionNames[section]}</b></span><small data-testid="race-distance">{Math.floor(s).toLocaleString()} / {L.toLocaleString()} m</small></div>
+    <div className="bar">{course.sections.slice(1).map(sec => <i key={sec.id} style={{ left: `${(sec.startS / L) * 100}%` }} />)}
       <span style={{ width: `${Math.min(100, (s / L) * 100)}%` }} /></div>
   </div>;
 }
@@ -48,11 +48,11 @@ function Ranking({ hud }: { hud: Hud }) {
   </aside>;
 }
 
-export function RaceHud({ hud, onSettings }: { hud: Hud; onSettings: () => void }) {
+export function RaceHud({ hud, courseId, onSettings }: { hud: Hud; courseId: CourseId; onSettings: () => void }) {
   return <div className="race-hud">
     <div className="hud-top">
       <div className="position glass"><strong>{hud.rank}</strong><span>/ {hud.count}<small>{hud.count === 1 ? 'PRACTICE' : 'POSITION'}</small></span></div>
-      <Progress s={hud.s} section={hud.section} />
+      <Progress s={hud.s} section={hud.section} courseId={courseId} />
       <div className="clock glass"><small>RACE TIME</small><strong data-testid="race-time"><TimeText ms={hud.elapsed} /></strong></div>
       <button className="menu glass" onClick={onSettings} aria-label="설정 / ESC">☰</button>
     </div>
@@ -60,7 +60,7 @@ export function RaceHud({ hud, onSettings }: { hud: Hud; onSettings: () => void 
     <div className="hud-bottom">
       <Speedometer speed={hud.speed} boosted={hud.effects.some(e => e.includes('가속'))} />
       <ItemSlot hud={hud} />
-      <Minimap racers={hud.standings} selfNumber={hud.selfNumber} />
+      <Minimap courseId={courseId} racers={hud.standings} selfNumber={hud.selfNumber} />
     </div>
     <div className="effects-row" data-testid="active-effects">{hud.spectating ? <span>관전 · {hud.focusName}</span> : hud.effects.map(e => <span key={e}>{e}</span>)}</div>
     <div className="notices">

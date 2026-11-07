@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, type MemberView } from '@mong-racing/shared';
+import { BALANCE, getCourse, type CourseConfig, type MemberView } from '@mong-racing/shared';
 import { Race, type DriveInput } from '../src/races/race.js';
 
 const members = (n: number): MemberView[] => Array.from({ length: n }, (_, i) => ({ memberId: `p${i}`, nickname: `레이서${i}`,
   vehicleId: 'car', displayNumber: i + 1, ready: true, connected: true, joinedOrder: i + 1, seatState: 'racer', reconnectDeadlineMs: null }));
 const straight = { ...BALANCE.movement, driftScale: 0, edgeSpeedRatio: 1 };
-const make = (n = 1, movement = straight, obstacles: typeof import('@mong-racing/shared').COURSE.obstacles = []) =>
-  new Race('drive', 0, members(n), n === 1 ? 'practice' : 'race', { speedMps: 12, hardLimitTicks: 6300, obstacles, movement }, max => max - 1);
+const make = (n = 1, movement = straight, obstacles: CourseConfig['obstacles'] = []) =>
+  new Race('drive', 0, members(n), n === 1 ? 'practice' : 'race', getCourse('cloud-road'), { speedMps: 12, hardLimitTicks: 6300, obstacles, movement }, max => max - 1);
 const press = (r: Race, id: string, intent: Partial<DriveInput>) =>
   r.input(id, { axis: 0, throttle: 0, jump: false, ...intent }, r.tick + 1, r.tick * 1000 / 30);
 const step = (r: Race, intent: Partial<DriveInput> = {}, count = 1) => {

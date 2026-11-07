@@ -1,4 +1,4 @@
-import { courseSampler, type RacerView, type HeldItem } from '@mong-racing/shared';
+import { getCourse, type RacerView, type HeldItem } from '@mong-racing/shared';
 import type { Session } from '../net/session';
 import type { Prediction } from './prediction';
 import { effectLabels } from './item-feedback';
@@ -14,18 +14,18 @@ export function sampleFrame(session: Session, prediction: Prediction, axis: -1 |
   const snapshot = session.snapshot;
   const player = snapshot?.players.find(racer => racer.memberId === session.memberId);
   const now = session.clock.now();
-  if (!snapshot || !player) { prediction.reset(); return { ...emptyHud, vD: 0, players: [] as RacerView[] }; }
-  const racing = room?.phase === 'RACING';
+  if (!room || !snapshot || !player) { prediction.reset(); return { ...emptyHud, vD: 0, players: [] as RacerView[] }; }
+  const racing = room.phase === 'RACING', { road } = getCourse(room.courseId);
   const spectating = player.status !== 'ACTIVE';
   const focus = spectating ? [...snapshot.players].filter(p => p.status === 'ACTIVE').sort((a, b) => a.liveOrder - b.liveOrder)[0] ?? player : player;
-  const others = interpolateRacers(session.snapshots, now);
+  const others = interpolateRacers(road, session.snapshots, now);
   const observed = others.find(p => p.memberId === focus.memberId) ?? focus;
-  const pose = racing && !spectating ? prediction.sample(snapshot, player, axis, now, dt, session.connectionEpoch)
+  const pose = racing && !spectating ? prediction.sample(road, snapshot, player, axis, now, dt, session.connectionEpoch)
     : { s: observed.s, d: observed.d, vD: observed.vD, stale: now - (snapshot.startAtMs + snapshot.tick * 1000 / 30) > 200 };
   const players = others.map(p => p.memberId === player.memberId && !spectating ? { ...p, ...pose } : p);
   return { ...pose, players, elapsed: player.finishTimeMs ?? Math.max(0, now - snapshot.startAtMs), selfNumber: player.displayNumber, selfName: player.nickname, rank: player.finishRank ?? player.liveOrder,
     heldItem: snapshot.self?.heldItem ?? null, itemPending: session.items?.pending ?? false, itemNotice: session.items?.current() ?? '',
     effects: effectLabels(player, snapshot.tick), warning: snapshot.wisps.some(w => w.targetId === player.memberId), gates: snapshot.self?.consumedGateIds.length ?? 0,
     standings: snapshot.players, count: snapshot.players.length, spectating, focusName: focus.nickname, focusId: focus.memberId, speed: focus.status === 'ACTIVE' ? focus.vS : 0,
-    countdown: Math.max(0, Math.ceil((snapshot.startAtMs - now) / 1000)), section: courseSampler.sectionAt(pose.s).id };
+    countdown: Math.max(0, Math.ceil((snapshot.startAtMs - now) / 1000)), section: road.sectionAt(pose.s).id };
 }

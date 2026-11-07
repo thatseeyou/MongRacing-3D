@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BALANCE, pickupGates, touches, type HeldItem, type RacerView, type RaceEvent, type Position } from '@mong-racing/shared';
+import { BALANCE, touches, type HeldItem, type PickupGate, type RacerView, type RaceEvent, type Position } from '@mong-racing/shared';
 import { drawItem, probabilityGroup } from './lottery.js';
 
 export class Inventory {
@@ -7,9 +7,11 @@ export class Inventory {
   readonly consumed = new Set<string>();
   nextUseTick = 0;
 
+  constructor(private gates: PickupGate[]) {}
+
   acquire(player: RacerView, previous: Position, players: RacerView[], roll: () => number): RaceEvent | null {
     if (player.status !== 'ACTIVE' || this.heldItem) return null;
-    const gate = pickupGates.find(g => !this.consumed.has(g.id) && g.markers.some(m =>
+    const gate = this.gates.find(g => !this.consumed.has(g.id) && g.markers.some(m =>
       touches(previous, player, m, BALANCE.pickup.radiusM + BALANCE.movement.collisionRadiusM)));
     if (!gate) return null;
     this.heldItem = { itemInstanceId: randomUUID(), itemId: drawItem(probabilityGroup(player, players), roll()) };

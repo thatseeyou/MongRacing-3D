@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "courseId": "bamboo-pass",
+  "courseVersion": "course-1.0.0",
+  "displayName": "죽림 고갯길",
+  "lengthM": 1600,
+  "centerline": {
+    "method": "integrate-unit-heading-midpoint",
+    "sampleStepM": 1,
+    "headingKeysDegrees": [
+      {
+        "s": 0,
+        "heading": 0
+      },
+      {
+        "s": 40,
+        "heading": 0
+      },
+      {
+        "s": 90,
+        "heading": 35
+      },
+      {
+        "s": 140,
+        "heading": -20
+      },
+      {
+        "s": 200,
+        "heading": -60
+      },
+      {
+        "s": 250,
+        "heading": -15
+      },
+      {
+        "s": 300,
+        "heading": 40
+      },
+      {
+        "s": 360,
+        "heading": 80
+      },
+      {
+        "s": 420,
+        "heading": 40
+      },
+      {
+        "s": 480,
+        "heading": -10
+      },
+      {
+        "s": 560,
+        "heading": -10
+      },
+      {
+        "s": 620,
+        "heading": 30
+      },
+      {
+        "s": 680,
+        "heading": 95
+      },
+      {
+        "s": 740,
+        "heading": 150
+      },
+      {
+        "s": 800,
+        "heading": 120
+      },
+      {
+        "s": 860,
+        "heading": 60
+      },
+      {
+        "s": 920,
+        "heading": 10
+      },
+      {
+        "s": 990,
+        "heading": -50
+      },
+      {
+        "s": 1050,
+        "heading": -110
+      },
+      {
+        "s": 1110,
+        "heading": -80
+      },
+      {
+        "s": 1170,
+        "heading": -20
+      },
+      {
+        "s": 1230,
+        "heading": 20
+      },
+      {
+        "s": 1290,
+        "heading": 55
+      },
+      {
+        "s": 1350,
+        "heading": 20
+      },
+      {
+        "s": 1420,
+        "heading": -25
+      },
+      {
+        "s": 1480,
+        "heading": 0
+      },
+      {
+        "s": 1540,
+        "heading": 0
+      },
+      {
+        "s": 1600,
+        "heading": 0
+      }
+    ]
+  },
+  "widthKeysM": [
+    {
+      "s": 0,
+      "width": 10
+    },
+    {
+      "s": 560,
+      "width": 10
+    },
+    {
+      "s": 600,
+      "width": 8.5
+    },
+    {
+      "s": 1080,
+      "width": 8.5
+    },
+    {
+      "s": 1120,
+      "width": 11
+    },
+    {
+      "s": 1600,
+      "width": 11
+    }
+  ],
+  "sections": [
+    {
+      "id": "bamboo",
+      "startS": 0,
+      "endS": 560
+    },
+    {
+      "id": "maple-pass",
+      "startS": 560,
+      "endS": 1120
+    },
+    {
+      "id": "village",
+      "startS": 1120,
+      "endS": 1600
+    }
+  ],
+  "pickupGateDistancesM": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    800,
+    900,
+    1000,
+    1100,
+    1200,
+    1300,
+    1400
+  ],
+  "obstacles": [
+    {
+      "id": "o01",
+      "s": 150,
+      "d": -2.5,
+      "radiusM": 1,
+      "visual": "bamboo-bundle"
+    },
+    {
+      "id": "o02",
+      "s": 240,
+      "d": 2.5,
+      "radiusM": 1,
+      "visual": "bamboo-bundle"
+    },
+    {
+      "id": "o03",
+      "s": 330,
+      "d": 0,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o04",
+      "s": 430,
+      "d": -2.5,
+      "radiusM": 1,
+      "visual": "bamboo-bundle"
+    },
+    {
+      "id": "o05",
+      "s": 520,
+      "d": 2.5,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o06",
+      "s": 650,
+      "d": 1.5,
+      "radiusM": 0.8,
+      "visual": "small-cart"
+    },
+    {
+      "id": "o07",
+      "s": 760,
+      "d": -1.5,
+      "radiusM": 0.8,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o08",
+      "s": 860,
+      "d": 1.5,
+      "radiusM": 0.8,
+      "visual": "flower-basket"
+    },
+    {
+      "id": "o09",
+      "s": 960,
+      "d": -1.5,
+      "radiusM": 0.8,
+      "visual": "small-cart"
+    },
+    {
+      "id": "o10",
+      "s": 1060,
+      "d": 0,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    },
+    {
+      "id": "o11",
+      "s": 1170,
+      "d": -3,
+      "radiusM": 0.8,
+      "visual": "flower-basket"
+    },
+    {
+      "id": "o12",
+      "s": 1260,
+      "d": 3,
+      "radiusM": 0.8,
+      "visual": "small-cart"
+    },
+    {
+      "id": "o13",
+      "s": 1340,
+      "d": -2,
+      "radiusM": 0.8,
+      "visual": "flower-basket"
+    },
+    {
+      "id": "o14",
+      "s": 1450,
+      "d": 2.5,
+      "radiusM": 0.9,
+      "visual": "stone-basket"
+    }
+  ]
+}

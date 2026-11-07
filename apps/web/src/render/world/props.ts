@@ -1,6 +1,6 @@
 import { BoxGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, SphereGeometry, type BufferGeometry } from 'three';
 import { jitter, merge, part } from '../geometry';
-import { seeded } from '../space';
+import { seeded } from '../math';
 
 export type PropModel = { body: BufferGeometry; glow?: BufferGeometry };
 const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
@@ -51,11 +51,11 @@ export function bambooGrove(seed: number): PropModel {
   return { body: merge(parts) };
 }
 
-export function goldenTree(seed: number): PropModel {
+export function goldenTree(seed: number, leaves: [string, string] = ['#f3c450', '#ffd970']): PropModel {
   const random = seeded(seed), parts = [part(cyl(0.22, 0.36, 3.6, 7), '#6a4a3a', { at: [0, 1.8, 0] })], glow = [];
   for (let i = 0; i < 4; i++) {
     const angle = i * 1.7 + random();
-    parts.push(part(blob(1.3 + random() * 0.5, seed + i), i % 2 ? '#f3c450' : '#ffd970', { at: [Math.cos(angle) * 1.2, 3.9 + random(), Math.sin(angle) * 1.2] }));
+    parts.push(part(blob(1.3 + random() * 0.5, seed + i), i % 2 ? leaves[0] : leaves[1], { at: [Math.cos(angle) * 1.2, 3.9 + random(), Math.sin(angle) * 1.2] }));
     glow.push(part(new SphereGeometry(0.16, 8, 6), '#ffe9a0', { at: [Math.cos(angle) * 1.7, 3.1, Math.sin(angle) * 1.7] }));
   }
   return { body: merge(parts), glow: merge(glow) };

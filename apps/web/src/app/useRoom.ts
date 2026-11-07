@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ASSET_MANIFEST_HASH, CONFIG_VERSION, COURSE_VERSION } from '@mong-racing/shared';
+import { ASSET_MANIFEST_HASH, CONFIG_VERSION, COURSES } from '@mong-racing/shared';
 import { emptyHud } from '../game/frame';
 import { Session } from '../net/session';
 import { uniqueDefaultName } from './names';
@@ -12,7 +12,7 @@ function useLoading(session: Session, rendererReady: boolean, rendererFailed: bo
     if (view.room?.phase !== 'LOADING') { loadedRace.current = ''; return; }
     if ((!rendererReady && !rendererFailed) || view.connection !== 'connected' || !context || loadedRace.current === context.raceId) return;
     loadedRace.current = context.raceId;
-    const versions = { configVersion: CONFIG_VERSION, courseVersion: COURSE_VERSION, assetManifestHash: ASSET_MANIFEST_HASH };
+    const versions = { configVersion: CONFIG_VERSION, courseVersion: COURSES[context.courseId].courseVersion, assetManifestHash: ASSET_MANIFEST_HASH };
     const matches = Object.entries(versions).every(([key, value]) => context[key as keyof typeof versions] === value);
     const task = rendererFailed ? session.command('member.loadFailed', { reason: 'ASSET_DECODE' }, true) : matches ? session.command('member.loaded', versions, true)
       : session.command('member.loadFailed', { reason: 'VERSION_MISMATCH' }, true);

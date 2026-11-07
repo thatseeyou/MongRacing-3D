@@ -1,6 +1,6 @@
 import { Color } from 'three';
-import { COURSE } from '@mong-racing/shared';
-import { smoothstep } from './space';
+import type { CourseConfig } from '@mong-racing/shared';
+import { smoothstep } from './math';
 
 export type Palette = {
   skyTop: Color; skyHorizon: Color; fog: Color; sun: Color; hemiSky: Color; hemiGround: Color;
@@ -24,18 +24,33 @@ const SECTIONS: Record<string, Palette> = {
   'cloud-garden': palette({ skyTop: '#140c40', skyHorizon: '#ff9a62', fog: '#c58796', sun: '#ffc174', hemiSky: '#ffd9b0', hemiGround: '#3b2a5c',
     rail: '#ffd65c', mote: '#ffe38a', cloud: '#ffe2d0', cloudShadow: '#8a5a8a', mountain: '#5a3f7a',
     fogDensity: 0.0022, sunIntensity: 2.0, stars: 1, aurora: 0.9 }),
+  'maple-pass': palette({ skyTop: '#3b4fa0', skyHorizon: '#ffb070', fog: '#e9a07a', sun: '#ffd9a8', hemiSky: '#ffe2c4', hemiGround: '#6a3a3a',
+    rail: '#ff6a3d', mote: '#ff8a4a', cloud: '#fff0e0', cloudShadow: '#c0806e', mountain: '#a0525a',
+    fogDensity: 0.003, sunIntensity: 2.2, stars: 0, aurora: 0 }),
+  'moonlit-lake': palette({ skyTop: '#060c2e', skyHorizon: '#3b5ca8', fog: '#2c3f72', sun: '#cfe0ff', hemiSky: '#9fb8ff', hemiGround: '#1c2244',
+    rail: '#8fd0ff', mote: '#bfe6ff', cloud: '#c9d6ff', cloudShadow: '#3a4a80', mountain: '#2a3566',
+    fogDensity: 0.0028, sunIntensity: 1.3, stars: 1, aurora: 0.6 }),
 };
 
-const ordered = COURSE.sections.map(section => SECTIONS[section.id]!);
-const boundaries = COURSE.sections.slice(1).map(section => section.startS);
+export type Theme = ReturnType<typeof createTheme>;
 
-export const createPalette = (): Palette => palette(Object.fromEntries(Object.entries(ordered[0]!)
-  .map(([k, v]) => [k, v instanceof Color ? `#${v.getHexString()}` : v])) as Record<keyof Palette, string | number>);
-
-export function paletteAt(s: number, out: Palette): Palette {
-  copyPalette(ordered[0]!, out);
-  boundaries.forEach((boundary, index) => blendPalette(out, ordered[index + 1]!, smoothstep(boundary - 70, boundary + 70, s)));
-  return out;
+export function createTheme(sections: CourseConfig['sections']) {
+  const ordered = sections.map(section => {
+    const found = SECTIONS[section.id];
+    if (!found) throw new Error(`no palette for section: ${section.id}`);
+    return found;
+  });
+  const boundaries = sections.slice(1).map(section => section.startS);
+  return {
+    createPalette: (): Palette => palette(Object.fromEntries(Object.entries(ordered[0]!)
+      .map(([k, v]) => [k, v instanceof Color ? `#${v.getHexString()}` : v])) as Record<keyof Palette, string | number>),
+    paletteAt(s: number, out: Palette): Palette {
+      copyPalette(ordered[0]!, out);
+      boundaries.forEach((boundary, index) => blendPalette(out, ordered[index + 1]!, smoothstep(boundary - 70, boundary + 70, s)));
+      return out;
+    },
+    sectionAt: (s: number): string => (sections.find(section => s < section.endS) ?? sections.at(-1)!).id,
+  };
 }
 
 function copyPalette(from: Palette, to: Palette) {
@@ -52,9 +67,4 @@ function blendPalette(to: Palette, target: Palette, t: number) {
     if (value instanceof Color) (to[key] as Color).lerp(value, t);
     else (to as unknown as Record<string, number>)[key] = (to[key] as number) + (value - (to[key] as number)) * t;
   }
-}
-
-export function sectionIndexAt(s: number): number {
-  const index = COURSE.sections.findIndex(section => s < section.endS);
-  return index === -1 ? COURSE.sections.length - 1 : index;
 }

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { BALANCE, COURSE, isAirborne, type BalanceConfig, type MemberView, type RacerView,
+import { BALANCE, isAirborne, type BalanceConfig, type Course, type CourseConfig, type MemberView, type RacerView,
   type Snapshot, type RaceResult, type RaceEvent, type DnfReason } from '@mong-racing/shared';
 import { PartyRules } from './items/party.js';
 import { clearEffects } from './items/effects.js';
@@ -11,7 +11,7 @@ import { orderPlayers, resultEntries } from './standings.js';
 export type DriveInput = Intent & { jump: boolean };
 type Input = DriveInput & { sequence: number; receivedAt: number; processed: number };
 const idle: Intent = { axis: 0, throttle: 0 };
-export type RaceRules = { speedMps: number; hardLimitTicks: number; obstacles?: typeof COURSE.obstacles; movement?: BalanceConfig['movement'] };
+export type RaceRules = { speedMps: number; hardLimitTicks: number; obstacles?: CourseConfig['obstacles']; movement?: BalanceConfig['movement'] };
 const defaultRules = { speedMps: BALANCE.movement.baseSpeedMps, hardLimitTicks: BALANCE.race.hardLimitTicks };
 
 export class Race {
@@ -26,12 +26,13 @@ export class Race {
   readonly party: PartyRules;
 
   constructor(readonly raceId: string, readonly startAtMs: number, members: MemberView[],
-    readonly mode: 'practice' | 'race', private rules: RaceRules = defaultRules, rng: (max: number) => number = randomInt, itemRoll?: () => number) {
+    readonly mode: 'practice' | 'race', readonly course: Course, private rules: RaceRules = defaultRules, rng: (max: number) => number = randomInt, itemRoll?: () => number) {
     const shuffled = [...members];
     for (let i = shuffled.length - 1; i > 0; i--) { const j = rng(i + 1); [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!]; }
     this.players = shuffled.map((member, slot) => createPlayer(member, slot, members.length));
     this.players.forEach(p => { this.resetInput(p.memberId); this.engines.set(p.memberId, rules.speedMps); });
-    this.party = new PartyRules(this.players, (event, tick) => this.events.push({ event, tick }), itemRoll, rules.obstacles);
+    this.party = new PartyRules(this.players, (event, tick) => this.events.push({ event, tick }), course.gates,
+      rules.obstacles ?? course.config.obstacles, itemRoll);
     this.deadlineElapsedMs = rules.hardLimitTicks * 1000 / BALANCE.network.simulationHz;
   }
 
@@ -93,10 +94,10 @@ export class Race {
     for (const player of this.players.filter(p => p.status === 'ACTIVE')) {
       const previousS = player.s;
       this.move(player, elapsed, dt);
-      if (player.s >= COURSE.lengthM - 1e-8) crossings.push({ player,
-        time: elapsed + (COURSE.lengthM - previousS) / player.vS * 1000 });
+      if (player.s >= this.course.config.lengthM - 1e-8) crossings.push({ player,
+        time: elapsed + (this.course.config.lengthM - previousS) / player.vS * 1000 });
     }
-    if (this.tick >= BALANCE.race.spawnContactGraceTicks) resolveContact(this.players.filter(p => !isAirborne(p, this.tick)));
+    if (this.tick >= BALANCE.race.spawnContactGraceTicks) resolveContact(this.players.filter(p => !isAirborne(p, this.tick)), this.course.road);
     crossings.sort((a, b) => a.time - b.time || a.player.slot - b.player.slot);
     for (const { player, time } of crossings) this.finish(player, time);
     if (this.deadlineElapsedMs < end) {
@@ -121,7 +122,7 @@ export class Race {
     const live = player.connected && this.startAtMs + elapsed - input.receivedAt < BALANCE.network.inputStaleMs;
     if (live && input.jump) startJump(player, this.tick);
     input.jump = false;
-    const handling = { cruise: this.rules.speedMps, movement: this.rules.movement ?? BALANCE.movement };
+    const handling = { cruise: this.rules.speedMps, movement: this.rules.movement ?? BALANCE.movement, road: this.course.road };
     const engine = drive(player, live ? input : idle, this.engines.get(player.memberId)!, handling, this.tick, dt);
     this.engines.set(player.memberId, engine);
     input.processed = input.sequence;
@@ -137,7 +138,7 @@ export class Race {
   private finish(player: RacerView, time: number): void {
     if (time > this.deadlineElapsedMs + 1e-7) return;
     this.deadlineElapsedMs = Math.min(this.deadlineElapsedMs, time + BALANCE.race.finishWindowTicks * 1000 / BALANCE.network.simulationHz);
-    Object.assign(player, { status: 'FINISHED', s: COURSE.lengthM, vS: 0, vD: 0, finishTimeMs: time });
+    Object.assign(player, { status: 'FINISHED', s: this.course.config.lengthM, vS: 0, vD: 0, finishTimeMs: time });
     clearEffects(player);
     this.events.push({ tick: this.tick + 1, event: { kind: 'FINISHED', memberId: player.memberId, finishTimeMs: time } });
   }

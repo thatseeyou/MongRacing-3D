@@ -1,4 +1,4 @@
-import { COURSE, type CourseConfig } from './config';
+import type { CourseConfig } from './config';
 
 export interface CoursePoint { x: number; z: number }
 export interface CourseSampler {
@@ -50,7 +50,7 @@ function integrateCenterline(course: CourseConfig, headingAt: (s: number) => num
   };
 }
 
-export function createCourseSampler(course: CourseConfig = COURSE): CourseSampler {
+export function createCourseSampler(course: CourseConfig): CourseSampler {
   const limit = (s: number) => clamp(s, 0, course.lengthM);
   const headingAt = (s: number) => interpolate(course.centerline.headingKeysDegrees, limit(s), (key) => key.heading) * Math.PI / 180;
   const curvatureAt = (s: number) => slope(course.centerline.headingKeysDegrees, limit(s), (key) => key.heading) * Math.PI / 180;
@@ -68,5 +68,3 @@ export function createCourseSampler(course: CourseConfig = COURSE): CourseSample
     },
   };
 }
-
-export const courseSampler = createCourseSampler();

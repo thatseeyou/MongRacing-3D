@@ -1,4 +1,4 @@
-import { BALANCE } from '@mong-racing/shared';
+import { BALANCE, COURSE_IDS, type CourseId } from '@mong-racing/shared';
 import { Keyboard, type Axis } from '../input/keyboard';
 import type { Session } from '../net/session';
 import { DreamScene } from '../render/dream-scene';
@@ -14,6 +14,8 @@ export type ViewportProps = {
 };
 
 const low = () => preferences.get().quality === 'low';
+// Before joining a room the backdrop shows the first course.
+const courseOf = (session: Session): CourseId => session.getView().room?.courseId ?? COURSE_IDS[0];
 
 export class ViewportRuntime {
   private scene: DreamScene | null = null;
@@ -43,7 +45,7 @@ export class ViewportRuntime {
   }
 
   init(host: HTMLElement) {
-    const scene = this.scene = new DreamScene(host, this.quality);
+    const scene = this.scene = new DreamScene(host, this.quality, courseOf(this.props().session));
     const resize = () => scene.resize(host.clientWidth, host.clientHeight, renderResolution(host.clientWidth, host.clientHeight));
     const observer = new ResizeObserver(resize);
     observer.observe(host);
@@ -89,6 +91,7 @@ export class ViewportRuntime {
     if (blocked !== this.blocked) { this.blocked = blocked; this.keyboard.setBlocked(blocked); }
     const hud = sampleFrame(session, this.prediction, blocked ? 0 : this.keyboard.axis, dt);
     this.track(view.room?.raceContext?.raceId ?? '', view.room?.phase ?? '', hud.countdown);
+    this.scene?.setCourse(courseOf(session));
     if (!this.lost) this.scene?.frame(visualFrame(session, hud), dt);
     const driving = this.phase === 'RACING' && !hud.spectating && !document.hidden;
     audio.drive(driving ? hud.speed / BALANCE.movement.baseSpeedMps : null);

@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three';
-import { BALANCE } from '@mong-racing/shared';
+import { BALANCE, getCourse, type CourseId } from '@mong-racing/shared';
 import { Stage } from './stage';
 import { PostFx } from './post';
 import { World } from './world/world';
@@ -7,7 +7,7 @@ import { Racers } from './racers/racers';
 import { Hazards } from './fx/hazards';
 import { Effects } from './fx/effects';
 import { CameraRig, type Focus } from './camera-rig';
-import { COURSE_LENGTH, coursePoint } from './space';
+import { createCourseSpace, type CourseSpace } from './space';
 import type { VisualEvent, VisualFrame } from './types';
 
 export class DreamScene {
@@ -24,11 +24,13 @@ export class DreamScene {
   private selfId = '';
   private celebrateIn = 0;
   private rear = new Vector3();
+  private space: CourseSpace;
 
-  constructor(host: HTMLElement, low: boolean) {
+  constructor(host: HTMLElement, low: boolean, courseId: CourseId) {
+    this.space = createCourseSpace(getCourse(courseId));
     this.stage = new Stage(host);
     this.post = new PostFx(this.stage.renderer, this.stage.scene, this.stage.camera);
-    this.world = new World(this.stage.scene, low);
+    this.world = new World(this.stage.scene, low, this.space);
     this.effects = new Effects(low);
     this.hazards = new Hazards(this.effects.glow);
     this.stage.scene.add(this.racers.group, this.racers.trails, this.hazards.group, this.effects.group);
@@ -43,6 +45,14 @@ export class DreamScene {
   }
 
   rebuildScenery(low: boolean) { this.world.setQuality(low); }
+
+  setCourse(courseId: CourseId) {
+    if (courseId === this.space.course.config.courseId) return;
+    this.space = createCourseSpace(getCourse(courseId));
+    this.world.setCourse(this.space);
+    this.hazards.clear();
+    this.rig.cut();
+  }
 
   resize(width: number, height: number, pixelRatio: number) {
     this.stage.resize(width, height, pixelRatio);
@@ -61,13 +71,13 @@ export class DreamScene {
   frame(f: VisualFrame, dt: number) {
     this.time += dt;
     this.selfId = f.racers.find(r => r.self)?.id ?? '';
-    this.racers.sync(f.racers, dt, this.time);
+    this.racers.sync(this.space, f.racers, dt, this.time);
     const v = f.focusId ? f.racers.find(r => r.id === f.focusId) : undefined;
     const focus: Focus | null = v ? { s: v.s, d: v.d, speed: v.vS / BALANCE.movement.baseSpeedMps } : null;
     const camera = this.stage.camera;
-    this.rig.update(camera, f.mode, focus, f.countdown, dt, this.time);
+    this.rig.update(this.space, camera, f.mode, focus, f.countdown, dt, this.time);
     this.world.update(this.rig.courseS, this.rig.focusPoint, camera.position, this.time, dt, f.consumedGates);
-    this.hazards.update(f.inks, f.wisps, f.tick, dt, this.time, id => this.racers.positionOf(id));
+    this.hazards.update(this.space, f.inks, f.wisps, f.tick, dt, this.time, id => this.racers.positionOf(id));
     for (const racer of f.racers) if (this.racers.rearOf(racer.id, this.rear)) this.effects.racer(racer, this.rear);
     this.celebrate(f.mode === 'finish', dt);
     this.effects.update(dt);
@@ -77,7 +87,7 @@ export class DreamScene {
   private celebrate(active: boolean, dt: number) {
     if (!active || (this.celebrateIn -= dt) > 0) return;
     this.celebrateIn = 0.9 + Math.random() * 0.8;
-    this.effects.celebrate(coursePoint(COURSE_LENGTH + 4 + Math.random() * 10, (Math.random() - 0.5) * 24, 9 + Math.random() * 8));
+    this.effects.celebrate(this.space.coursePoint(this.space.length + 4 + Math.random() * 10, (Math.random() - 0.5) * 24, 9 + Math.random() * 8));
   }
 
   private render(speed: number, dt: number) {

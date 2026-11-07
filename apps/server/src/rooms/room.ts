@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { BALANCE, COURSE, ASSET_MANIFEST_HASH, type RoomState, type CommandMessage } from '@mong-racing/shared';
+import { BALANCE, COURSES, COURSE_IDS, ASSET_MANIFEST_HASH, getCourse, type RoomState, type CommandMessage, type CourseId } from '@mong-racing/shared';
 import { Race } from '../races/race.js';
 import { Peer } from '../transport/peer.js';
 import { createSeat, commandFingerprint, tokenHash, type Profile, type Seat } from './membership.js';
@@ -24,7 +24,7 @@ export class Room {
 
   constructor(profile: Profile, now: number, token: string, private canStart: () => boolean = () => true) {
     this.state = { roomId: this.id, invitePath: `/r/${this.inviteCode}`, revision: 0, phase: 'LOBBY',
-      hostMemberId: null, members: [], raceContext: null, phaseReason: null };
+      hostMemberId: null, courseId: COURSE_IDS[0], members: [], raceContext: null, phaseReason: null };
     this.lastActivity = now;
     this.emptySince = now;
     const seat = this.join(profile, now, token);
@@ -147,7 +147,7 @@ export class Room {
   private apply(seat: Seat, message: CommandMessage, now: number): string | null {
     const raceCommand = ['member.loaded', 'member.loadFailed', 'room.cancelStart', 'practice.stop', 'item.use'].includes(message.name);
     if (raceCommand ? message.raceId !== this.state.raceContext?.raceId : message.raceId !== null) return 'STALE_RACE';
-    const hostCommand = ['room.start', 'room.cancelStart', 'room.returnLobby', 'member.kick', 'practice.stop'].includes(message.name);
+    const hostCommand = ['room.course', 'room.start', 'room.cancelStart', 'room.returnLobby', 'member.kick', 'practice.stop'].includes(message.name);
     if (hostCommand && seat.member.memberId !== this.state.hostMemberId) return 'NOT_HOST';
     if (['room.start', 'room.returnLobby', 'member.kick'].includes(message.name) && message.expectedRoomRevision !== this.state.revision) return 'STALE_REVISION';
     switch (message.name) {
@@ -155,6 +155,7 @@ export class Room {
         if (this.state.phase !== 'LOBBY') return 'WRONG_PHASE';
         Object.assign(seat.member, message.payload, message.name === 'member.update' ? { ready: false } : {});
         this.changed(); return null;
+      case 'room.course': return this.selectCourse((message.payload as { courseId: CourseId }).courseId);
       case 'room.start': return this.start(message, now);
       case 'member.loaded': return this.loaded(seat, message, now);
       case 'member.loadFailed':
@@ -183,9 +184,18 @@ export class Room {
     this.state.phase = 'LOADING'; this.state.phaseReason = null;
     this.state.members.forEach(m => { m.seatState = 'racer'; });
     this.state.raceContext = { raceId: randomUUID(), mode, rosterIds: this.state.members.map(m => m.memberId), loadedIds: [],
-      courseId: 'cloud-road', courseVersion: COURSE.courseVersion, configVersion: BALANCE.configVersion,
+      courseId: this.state.courseId, courseVersion: COURSES[this.state.courseId].courseVersion, configVersion: BALANCE.configVersion,
       assetManifestHash: ASSET_MANIFEST_HASH, loadingDeadlineMs: now + BALANCE.room.loadingTimeoutMs, startAtMs: null };
     this.changed(); this.broadcast('race.prepare', { context: this.state.raceContext }); return null;
+  }
+
+  // Everyone readied for the previous course, so a change asks them to confirm again.
+  private selectCourse(courseId: CourseId): string | null {
+    if (this.state.phase !== 'LOBBY') return 'WRONG_PHASE';
+    if (courseId === this.state.courseId) return null;
+    this.state.courseId = courseId;
+    this.state.members.forEach(m => { m.ready = false; });
+    this.changed(); return null;
   }
 
   private loaded(seat: Seat, message: CommandMessage, now: number): string | null {
@@ -199,7 +209,7 @@ export class Room {
     if (!context.loadedIds.includes(seat.member.memberId)) context.loadedIds.push(seat.member.memberId);
     if (context.loadedIds.length !== context.rosterIds.length) { this.changed(); return null; }
     context.startAtMs = now + BALANCE.room.countdownMs;
-    this.race = new Race(context.raceId, context.startAtMs, this.state.members, context.mode);
+    this.race = new Race(context.raceId, context.startAtMs, this.state.members, context.mode, getCourse(context.courseId));
     this.lastSnapshotTick = -1; this.eventId = 0; this.lastProgressAt = -Infinity;
     this.state.phase = 'COUNTDOWN'; this.changed();
     for (const s of this.seats.values()) s.peer?.send('race.start', { raceId: context.raceId, startAtMs: context.startAtMs,
@@ -253,7 +263,7 @@ export class Room {
   private progress(): void {
     const race = this.race!;
     for (const member of this.state.members.filter(m => m.seatState === 'waiting')) this.seats.get(member.memberId)?.peer?.send('race.progress', {
-      raceId: race.raceId, mode: race.mode, leaderProgress: Math.min(1, Math.max(...race.players.map(p => p.s)) / COURSE.lengthM),
+      raceId: race.raceId, mode: race.mode, leaderProgress: Math.min(1, Math.max(...race.players.map(p => p.s)) / race.course.config.lengthM),
       activeCount: race.players.filter(p => p.status === 'ACTIVE').length, finishCount: race.players.filter(p => p.status === 'FINISHED').length,
       deadlineElapsedMs: race.deadlineElapsedMs });
   }

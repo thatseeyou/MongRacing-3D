@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALANCE, COURSE, BalanceConfigSchema, CourseConfigSchema, ClientMessageSchema,
+  BALANCE, COURSES, COURSE_IDS, BalanceConfigSchema, CourseConfigSchema, ClientMessageSchema,
   ServerMessageSchema, SnapshotSchema, CreateRoomRequestSchema, validateGameConfig,
 } from '../src/index';
+
+const COURSE = COURSES['cloud-road'];
 
 describe('공통 계약 검증', () => {
   const input = { v: 1, type: 'input', connectionId: 'connection', raceId: 'race', inputSeq: 1, axis: -1, throttle: 1, jump: false };
@@ -77,6 +79,14 @@ describe('설정 단일 원본과 불변식', () => {
     expect(COURSE.courseVersion).toBe('course-2.0.0');
     expect(COURSE.lengthM / BALANCE.movement.baseSpeedMps).toBe(150);
     expect(() => validateGameConfig(BALANCE, COURSE)).not.toThrow();
+  });
+
+  it.each(COURSE_IDS)('%s 코스는 ID가 일치하고 제한 시간 안에 완주할 수 있다', (id) => {
+    expect(COURSES[id].courseId).toBe(id);
+    expect(() => validateGameConfig(BALANCE, COURSES[id])).not.toThrow();
+    const tooLong = structuredClone(COURSES[id]);
+    tooLong.lengthM = BALANCE.race.hardLimitTicks / BALANCE.network.simulationHz * BALANCE.movement.baseSpeedMps;
+    expect(() => validateGameConfig(BALANCE, tooLong)).toThrow();
   });
 
   it('음수 물리값·가중치 합계·업데이트 주기를 검증한다', () => {

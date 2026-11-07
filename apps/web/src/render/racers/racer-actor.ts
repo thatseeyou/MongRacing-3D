@@ -1,5 +1,5 @@
 import { Color, Group, Mesh, Vector3, type Material, type Object3D, type Sprite } from 'three';
-import { lateralAxis, placeOnCourse } from '../space';
+import type { CourseSpace } from '../space';
 import { Trail } from '../fx/trail';
 import type { RacerVisual } from '../types';
 import { Aura } from './aura';
@@ -42,10 +42,10 @@ export class RacerActor {
   matches(v: RacerVisual) { return keyOf(v) === this.key; }
   get position() { return this.group.position; }
 
-  update(v: RacerVisual, dt: number, time: number) {
+  update(space: CourseSpace, v: RacerVisual, dt: number, time: number) {
     this.group.visible = !v.hidden;
     this.lift += ((v.cloud ? 0.5 : 0) - this.lift) * Math.min(1, dt * 6);
-    placeOnCourse(this.group, v.s, v.d);
+    space.placeOnCourse(this.group, v.s, v.d);
     const moving = v.vS > 0.5;
     const bob = moving && !v.air ? Math.abs(Math.sin(time * 11 + v.number)) * 0.04 : 0;
     this.body.position.y = this.lift + bob + Math.sin(Math.PI * v.air) * JUMP_HEIGHT;
@@ -55,12 +55,12 @@ export class RacerActor {
     for (const w of this.rig.wheels) w.pivot.rotation.x = this.spin / w.radius;
     this.rig.legs.forEach((leg, i) => { leg.rotation.x = moving ? Math.sin(this.spin * 1.6 + [0, Math.PI, Math.PI * 0.5, Math.PI * 1.5][i]!) * 0.75 : 0; });
     this.aura.update({ shield: v.shield, cloud: v.cloud, targeted: v.targeted, self: v.self }, time);
-    this.updateTrails(v);
+    this.updateTrails(space, v);
   }
 
-  private updateTrails(v: RacerVisual) {
+  private updateTrails(space: CourseSpace, v: RacerVisual) {
     this.group.updateMatrixWorld(true);
-    lateralAxis(v.s, this.side);
+    space.lateralAxis(v.s, this.side);
     this.trails.forEach((trail, i) => trail.update((v.wind || v.draft) && !v.hidden, this.body.localToWorld(this.rear.copy(REAR[i]!)), this.side));
   }
 

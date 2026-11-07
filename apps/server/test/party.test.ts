@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, COURSE, type ItemId, type MemberView } from '@mong-racing/shared';
+import { BALANCE, getCourse, type ItemId, type MemberView } from '@mong-racing/shared';
 import { Race } from '../src/races/race.js';
 import { drawItem, probabilityGroup } from '../src/races/items/lottery.js';
 import { applyDamage } from '../src/races/items/damage.js';
@@ -8,7 +8,8 @@ import { wispTarget } from '../src/races/items/use.js';
 
 export const members = (n: number): MemberView[] => Array.from({ length: n }, (_, i) => ({ memberId: `p${i}`, nickname: `참가자${i}`,
   vehicleId: 'car', displayNumber: i + 1, ready: true, connected: true, joinedOrder: i + 1, seatState: 'racer', reconnectDeadlineMs: null }));
-const make = (n = 2, roll = 0) => new Race('party', 0, members(n), n === 1 ? 'practice' : 'race', undefined, max => max - 1, () => roll);
+const make = (n = 2, roll = 0) => new Race('party', 0, members(n), n === 1 ? 'practice' : 'race', cloudRoad, undefined, max => max - 1, () => roll);
+const cloudRoad = getCourse('cloud-road');
 export const tick = (r: Race, n = 1) => { for (let i = 0; i < n && !r.result; i++) r.advance((r.tick + 1) * 1000 / BALANCE.network.simulationHz); };
 function held(r: Race, i: number, itemId: ItemId, instance = `instance-${i}-${r.tick}`) {
   r.party.inventories.get(r.players[i]!.memberId)!.heldItem = { itemId, itemInstanceId: instance }; return instance;
@@ -41,7 +42,7 @@ describe('ITEM-01..15 authoritative party rules', () => {
   });
 
   it('uses swept segment distance at high speed and selects only one of overlapping gate markers', () => {
-    const r = new Race('fast', 0, members(1), 'practice', { speedMps: 180, hardLimitTicks: 5400 }, undefined, () => 0);
+    const r = new Race('fast', 0, members(1), 'practice', cloudRoad, { speedMps: 180, hardLimitTicks: 5400 }, undefined, () => 0);
     r.players[0]!.s = 117; tick(r);
     expect(r.snapshot(0, 'p0').self?.consumedGateIds).toEqual(['gate-01']);
     expect(r.drainEvents().filter(e => e.event.kind === 'ITEM_GRANTED')).toHaveLength(1);
@@ -83,7 +84,7 @@ describe('ITEM-01..15 authoritative party rules', () => {
 
   it('sweeps entirely through an obstacle even with both endpoints outside', () => {
     const straight = { ...BALANCE.movement, driftScale: 0, edgeSpeedRatio: 1 };
-    const r = new Race('fast-ground', 0, members(1), 'practice', { speedMps: 240, hardLimitTicks: 5400, movement: straight });
+    const r = new Race('fast-ground', 0, members(1), 'practice', cloudRoad, { speedMps: 240, hardLimitTicks: 5400, movement: straight });
     r.players[0]!.s = 266; r.players[0]!.d = 3; tick(r);
     expect(r.players[0]!.s).toBe(274); expect(r.players[0]!.slowUntilTick).toBe(31);
   });

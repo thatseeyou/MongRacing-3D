@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, COURSE, applyEdge, courseSampler, driftVelocity, isAirborne, moveLateral, nextEngineSpeed, onEdge } from '../src/index';
+import { BALANCE, COURSE_IDS, applyEdge, driftVelocity, getCourse, isAirborne, moveLateral, nextEngineSpeed, onEdge } from '../src/index';
 
+const { config: COURSE, road: courseSampler } = getCourse('cloud-road');
 const cruise = BALANCE.movement.baseSpeedMps;
 const run = (v: number, throttle: -1 | 0 | 1, ticks: number) => {
   for (let i = 0; i < ticks; i++) v = nextEngineSpeed(v, throttle, 1 / 30, cruise);
@@ -56,13 +57,15 @@ describe('커브 코스', () => {
     expect(courseSampler.curvatureAt(COURSE.lengthM)).toBe(0);
   });
 
-  it('최고속도로는 버틸 수 없는 커브가 있어 감속이 필요하다', () => {
+  it.each(COURSE_IDS)('%s: 최고속도로는 버틸 수 없는 커브가 있어 감속이 필요하다', (id) => {
+    const { config: COURSE, road: courseSampler } = getCourse(id);
     const top = BALANCE.movement.baseSpeedMps * BALANCE.movement.topSpeedRatio;
     const hardest = Math.max(...Array.from({ length: COURSE.lengthM }, (_, s) => Math.abs(driftVelocity(courseSampler.curvatureAt(s), top))));
     expect(hardest).toBeGreaterThan(BALANCE.movement.lateralMaxSpeedMps);
   });
 
-  it('도로가 자기 자신과 겹치지 않는다', () => {
+  it.each(COURSE_IDS)('%s: 도로가 자기 자신과 겹치지 않는다', (id) => {
+    const { config: COURSE, road: courseSampler } = getCourse(id);
     const points = Array.from({ length: COURSE.lengthM / 2 + 1 }, (_, i) => courseSampler.centerAt(i * 2));
     let nearest = Infinity;
     for (let i = 0; i < points.length; i++) for (let j = i + 30; j < points.length; j++) {

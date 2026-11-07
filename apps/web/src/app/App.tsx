@@ -6,6 +6,7 @@ import { Home, Lobby, Result } from './panels';
 import { RaceHud } from './RaceHud';
 import { Settings } from './Settings';
 import { rememberName } from './names';
+import { courseInfo } from './courses';
 
 const connectionLabels = { idle: '접속 대기', connecting: '연결 중', connected: '연결됨', reconnecting: '다시 연결 중', failed: '연결 끊김' };
 
@@ -49,17 +50,18 @@ function RoomLayer({ control }: { control: RoomController }) {
   const host = room.hostMemberId === session.memberId;
   const waiting = room.members.find(m => m.memberId === session.memberId)?.seatState === 'waiting';
   const command = (name: string, payload: unknown = {}, race = false) => void action(() => session.command(name, payload, race));
+  const course = courseInfo(room.courseId);
   return <>
-    {room.phase === 'LOBBY' && <><div className="course-title"><span className="eyebrow">CLOUD ROAD</span><h1>청운길</h1><p>1,800m · 4개의 꿈 구간 · 14개의 두루마리</p></div>
+    {room.phase === 'LOBBY' && <><div className="course-title"><span className="eyebrow">{course.eyebrow}</span><h1>{course.name}</h1><p>{course.summary}</p><p className="route">{course.route}</p></div>
       <Lobby room={room} memberId={session.memberId} pending={busy || !connected} ready={rendererReady} onStart={() => void action(start)}
         onReady={ready => command('member.ready', { ready })} onUpdate={(nickname, vehicleId) => command('member.update', { nickname, vehicleId })}
-        onKick={targetMemberId => command('member.kick', { targetMemberId })} /></>}
-    {room.phase === 'LOADING' && <div className="center glass" role="status"><span className="eyebrow">PREPARING YOUR DREAM</span><h2>청운길을 펼치는 중…</h2>
+        onKick={targetMemberId => command('member.kick', { targetMemberId })} onCourse={courseId => command('room.course', { courseId })} /></>}
+    {room.phase === 'LOADING' && <div className="center glass" role="status"><span className="eyebrow">PREPARING YOUR DREAM</span><h2>{course.name} · 꿈길을 펼치는 중…</h2>
       <ul className="loading">{room.members.map(m => <li key={m.memberId}>{m.nickname} · {room.raceContext?.loadedIds.includes(m.memberId) ? '준비 완료' : '준비 중'}</li>)}</ul></div>}
     {room.phase === 'COUNTDOWN' && !waiting && <Countdown value={hud.countdown} />}
-    {active && !waiting && room.phase === 'RACING' && <RaceHud hud={hud} onSettings={() => setSettings(true)} />}
+    {active && !waiting && room.phase === 'RACING' && <RaceHud hud={hud} courseId={room.courseId} onSettings={() => setSettings(true)} />}
     {room.phase === 'RESULTS' && !waitingResult && (view.result
-      ? <Result result={view.result} memberId={session.memberId} pending={busy || !connected} host={host} solo={room.members.length === 1}
+      ? <Result result={view.result} courseId={room.courseId} memberId={session.memberId} pending={busy || !connected} host={host} solo={room.members.length === 1}
         onRestart={() => void restart()} onLobby={() => host ? command('room.returnLobby') : setWaitingResult(true)} />
       : <div className="center glass" role="status">기록을 정리하고 있어요…</div>)}
     {((active && waiting) || waitingResult) && <div className="center glass" role="status"><h2>다음 판을 기다리고 있어요</h2>

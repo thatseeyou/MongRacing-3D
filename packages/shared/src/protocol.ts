@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AxisSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NicknameSchema,
+import { AxisSchema, CourseIdSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NicknameSchema,
   NonnegativeSchema, PhaseSchema, SequenceSchema, TickSchema, VehicleIdSchema } from './primitives';
 import { HeldItemSchema, RaceContextSchema, RaceResultSchema, RoomStateSchema, SnapshotSchema } from './models';
 
@@ -23,6 +23,7 @@ export const InputMessageSchema = z.strictObject({
 export const CommandMessageSchema = z.discriminatedUnion('name', [
   z.strictObject({ ...roomCommand, name: z.literal('member.update'), payload: MemberProfileSchema }),
   z.strictObject({ ...roomCommand, name: z.literal('member.ready'), payload: z.strictObject({ ready: z.boolean() }) }),
+  z.strictObject({ ...roomCommand, name: z.literal('room.course'), payload: z.strictObject({ courseId: CourseIdSchema }) }),
   z.strictObject({ ...roomCommand, expectedRoomRevision: SequenceSchema, name: z.literal('room.start'), payload: z.strictObject({ mode: ModeSchema }) }),
   z.strictObject({ ...raceCommand, name: z.literal('member.loaded'), payload: z.strictObject({ configVersion: IdSchema, courseVersion: IdSchema, assetManifestHash: IdSchema }) }),
   z.strictObject({ ...raceCommand, name: z.literal('member.loadFailed'), payload: z.strictObject({ reason: z.enum(['ASSET_FETCH', 'ASSET_DECODE', 'VERSION_MISMATCH']) }) }),

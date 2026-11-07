@@ -1,5 +1,5 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
-import { seeded } from '../space';
+import { seeded } from '../math';
 
 export const ROAD_TILE_M = 16;
 const W = 512, H = 1024;
