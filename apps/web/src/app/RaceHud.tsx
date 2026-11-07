@@ -3,7 +3,7 @@ import { BALANCE, COURSE, courseSampler } from '@mong-racing/shared';
 import type { Hud } from '../game/frame';
 import { itemLabels, itemSymbols } from '../game/item-feedback';
 import { RACER_COLORS } from '../render/racers/rig-parts';
-import { formatTime } from './panels';
+import { TimeText } from './panels';
 import { Minimap } from './Minimap';
 
 export const sectionNames: Record<string, string> = { village: '그림 마을', 'flower-bridge': '꽃다리', bamboo: '대나무숲', 'cloud-garden': '구름 정원' };
@@ -53,7 +53,7 @@ export function RaceHud({ hud, onSettings }: { hud: Hud; onSettings: () => void 
     <div className="hud-top">
       <div className="position glass"><strong>{hud.rank}</strong><span>/ {hud.count}<small>{hud.count === 1 ? 'PRACTICE' : 'POSITION'}</small></span></div>
       <Progress s={hud.s} section={hud.section} />
-      <div className="clock glass"><small>RACE TIME</small><strong data-testid="race-time">{formatTime(hud.elapsed)}</strong></div>
+      <div className="clock glass"><small>RACE TIME</small><strong data-testid="race-time"><TimeText ms={hud.elapsed} /></strong></div>
       <button className="menu glass" onClick={onSettings} aria-label="설정 / ESC">☰</button>
     </div>
     {hud.count > 1 && <Ranking hud={hud} />}

@@ -78,3 +78,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.1em 0.45em; border-rad
 @media (max-width: 900px), (max-height: 560px) {
   .small-screen { display: block; position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 0.8rem 1rem; border-radius: 14px; background: var(--glass-strong); font-size: 0.85rem; z-index: 40; }
 }
+
+.time-text { white-space: nowrap; }
+.time-text .digit, .time-text .sep { display: inline-block; text-align: center; }
+.time-text .digit { width: 0.62em; }
+.time-text .sep { width: 0.32em; }

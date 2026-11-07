@@ -4,10 +4,15 @@ import { RACER_COLORS } from '../render/racers/rig-parts';
 import { useThumbnails, vehicles, VehiclePicker, VehicleThumb } from './vehicles';
 
 export function formatTime(ms: number) {
-  ms = Math.round(ms);
-  const minutes = Math.floor(ms / 60000).toString().padStart(2, '0');
-  const seconds = Math.floor((ms % 60000) / 1000).toString().padStart(2, '0');
-  return `${minutes}:${seconds}.${Math.floor(ms % 1000).toString().padStart(3, '0')}`;
+  const centis = Math.floor(ms / 10);
+  const minutes = Math.floor(centis / 6000).toString().padStart(2, '0');
+  const seconds = Math.floor((centis % 6000) / 100).toString().padStart(2, '0');
+  return `${minutes}:${seconds}.${(centis % 100).toString().padStart(2, '0')}`;
+}
+
+// Each glyph sits in a fixed-width cell so proportional fonts cannot change the clock width.
+export function TimeText({ ms }: { ms: number }) {
+  return <span className="time-text">{[...formatTime(ms)].map((c, i) => <span key={i} className={/\d/.test(c) ? 'digit' : 'sep'}>{c}</span>)}</span>;
 }
 
 const badge = (n: number) => ({ background: RACER_COLORS[(n - 1) % RACER_COLORS.length] });
@@ -84,12 +89,12 @@ export function Result({ result, memberId, pending, host, solo, onRestart, onLob
     <span className="eyebrow">{result.mode === 'race' ? 'RACE COMPLETE' : completed ? 'PRACTICE COMPLETE' : 'PRACTICE ENDED'}</span>
     <h2>{result.mode === 'race' ? (entry?.rank === 1 ? '가장 먼저 꿈에 닿았어요!' : '함께 달린 꿈의 기록') : completed ? '한 편의 꿈을 완주했어요.' : '연습을 마쳤어요.'}</h2>
     {entry?.rank && result.mode === 'race' && <strong className="rank">{entry.rank}<small>위</small></strong>}
-    <strong className="time" data-testid="finish-time">{entry?.finishTimeMs != null ? formatTime(entry.finishTimeMs) : '기록 없음'}</strong>
+    <strong className="time" data-testid="finish-time">{entry?.finishTimeMs != null ? <TimeText ms={entry.finishTimeMs} /> : '기록 없음'}</strong>
     <p className="small">{completed ? '1,800m · 나의 완주 기록' : `종료 사유: ${entry?.dnfReason ?? result.reason ?? result.outcome}`}</p>
     {result.mode === 'race' && <table><thead><tr><th>순위</th><th>참가자</th><th>기록</th></tr></thead><tbody>{result.entries.map(e =>
       <tr key={e.memberId} className={e.memberId === memberId ? 'self' : ''}><td>{e.rank ?? 'DNF'}</td>
         <td><span className="number" style={badge(e.displayNumber)}>{e.displayNumber}</span>{e.nickname} · {vehicles[e.vehicleId]}</td>
-        <td>{e.finishTimeMs === null ? `${Math.floor(e.finalS)}m · ${e.dnfReason}` : formatTime(e.finishTimeMs)}</td></tr>)}</tbody></table>}
+        <td>{e.finishTimeMs === null ? `${Math.floor(e.finalS)}m · ${e.dnfReason}` : <TimeText ms={e.finishTimeMs} />}</td></tr>)}</tbody></table>}
     <div className="actions">{result.mode === 'practice' && host && solo && <button className="primary" disabled={pending} onClick={onRestart}>{pending ? '다음 연습 준비 중…' : '다시 달리기'} <span aria-hidden="true">↻</span></button>}
       <button disabled={pending} onClick={onLobby}>{host ? '대기실로' : '다음 판 대기'}</button></div>
   </section>;
