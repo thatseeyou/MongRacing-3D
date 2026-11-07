@@ -1,0 +1,96 @@
+import { useState } from 'react';
+import type { PublicRoomResponse, RaceResult, RoomState, VehicleId } from '@mong-racing/shared';
+import { RACER_COLORS } from '../render/racers/rig-parts';
+import { useThumbnails, vehicles, VehiclePicker, VehicleThumb } from './vehicles';
+
+export function formatTime(ms: number) {
+  ms = Math.round(ms);
+  const minutes = Math.floor(ms / 60000).toString().padStart(2, '0');
+  const seconds = Math.floor((ms % 60000) / 1000).toString().padStart(2, '0');
+  return `${minutes}:${seconds}.${Math.floor(ms % 1000).toString().padStart(3, '0')}`;
+}
+
+const badge = (n: number) => ({ background: RACER_COLORS[(n - 1) % RACER_COLORS.length] });
+
+function invitationText(info: PublicRoomResponse | null) {
+  if (!info) return '초대받은 방을 확인하고 있어요…';
+  const state = info.phase === 'LOBBY' ? '함께 출발할 친구를 기다려요' : info.phase === 'RACING' ? '경기 중 · 다음 판부터 함께해요' : '곧 새로운 꿈을 시작해요';
+  return `${info.memberCount} / 8명 · ${state}`;
+}
+
+export function Home({ pending, invitation, invitationInfo, onCreate }: {
+  pending: boolean; invitation: boolean; invitationInfo: PublicRoomResponse | null; onCreate: (nickname: string, vehicleId: VehicleId) => void;
+}) {
+  const [nickname, setNickname] = useState(localStorage.getItem('mong-racing:nickname') ?? '꿈꾸는 레이서');
+  const [vehicleId, setVehicleId] = useState<VehicleId>('car');
+  return <main className="home">
+    <section className="hero">
+      <span className="eyebrow">CLOUD ROAD · 3D DREAM RACING</span>
+      <h1 className="title"><span className="title-mark">夢</span> Racing</h1>
+      <p className="tagline">구름 위로 이어진 한 폭의 길. 친구들과 같은 꿈을 달려요.</p>
+      <p className="route">그림 마을 → 꽃다리 → 대나무숲 → 구름 정원</p>
+    </section>
+    <form className="glass home-card" onSubmit={e => { e.preventDefault(); onCreate(nickname, vehicleId); }}>
+      {invitation && <p className="invitation" role="status">{invitationText(invitationInfo)}</p>}
+      <label htmlFor="nickname">레이서 이름</label>
+      <input id="nickname" value={nickname} maxLength={16} required autoComplete="nickname" onChange={e => setNickname(e.target.value)} />
+      <VehiclePicker value={vehicleId} onChange={setVehicleId} />
+      <button className="primary" disabled={pending || !nickname.trim()}>{pending ? '연결 준비 중…' : invitation ? '초대받은 방 입장' : '꿈의 방 만들기'} <span aria-hidden="true">→</span></button>
+      <p className="small">PC 키보드 · 자동 전진 · 약 2분 30초 · 최대 8인</p>
+    </form>
+  </main>;
+}
+
+export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpdate, onKick }: {
+  room: RoomState; memberId: string; pending: boolean; ready: boolean; onStart: () => void;
+  onReady: (ready: boolean) => void; onUpdate: (nickname: string, vehicleId: VehicleId) => void; onKick: (id: string) => void;
+}) {
+  const member = room.members.find(m => m.memberId === memberId)!;
+  const [nickname, setNickname] = useState(member.nickname);
+  const [copied, setCopied] = useState(false);
+  const thumbs = useThumbnails();
+  const host = room.hostMemberId === memberId, solo = room.members.length === 1;
+  const canStart = solo || room.members.every(m => m.ready && m.connected);
+  const link = location.origin + room.invitePath;
+  return <section className="glass lobby" aria-label="대기실">
+    <span className="eyebrow">{solo ? 'PRACTICE · 혼자 달려보기' : `FRIENDS · ${room.members.length}명 함께`}</span>
+    <h2>청운길로 떠날까요?</h2>
+    <div className="invite"><input aria-label="초대 링크" readOnly value={link} />
+      <button onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => setCopied(false))}>{copied ? '복사 완료' : '초대 링크 복사'}</button></div>
+    <ul className="members">{room.members.map(m => <li key={m.memberId} className={m.memberId === memberId ? 'self' : ''}>
+      <span className="number" style={badge(m.displayNumber)}>{m.displayNumber}</span><VehicleThumb id={m.vehicleId} thumbs={thumbs} />
+      <span className="who"><strong>{m.nickname}{m.memberId === memberId ? ' (나)' : ''}</strong><small>{vehicles[m.vehicleId]} · {m.connected ? (m.ready ? '준비 완료' : '준비 대기') : '재접속 대기'}</small></span>
+      {m.memberId === room.hostMemberId && <span className="host">방장</span>}
+      {host && m.memberId !== memberId && <button className="text" disabled={pending} onClick={() => onKick(m.memberId)} aria-label={`${m.nickname} 내보내기`}>내보내기</button>}
+    </li>)}</ul>
+    <form className="profile" onSubmit={e => { e.preventDefault(); onUpdate(nickname, member.vehicleId); }}>
+      <input aria-label="대기실 이름" required value={nickname} onChange={e => setNickname(e.target.value)} /><button disabled={pending}>이름 변경</button>
+    </form>
+    <VehiclePicker value={member.vehicleId} disabled={pending} onChange={id => onUpdate(nickname, id)} />
+    <div className="actions">{!solo && <button disabled={pending || !ready} onClick={() => onReady(!member.ready)}>{member.ready ? '준비 취소' : '준비 완료'}</button>}
+      {host ? <button className="primary" disabled={pending || !ready || !canStart} onClick={onStart}>{pending ? '출발 준비 중…' : !ready ? '그래픽 준비 중…' : solo ? '연습 시작' : '함께 출발'} <span aria-hidden="true">→</span></button>
+        : <p>방장이 전원 준비 후 출발해요.</p>}</div>
+    {room.phaseReason && <p role="status" className="small">출발이 취소되었어요: {room.phaseReason}</p>}
+  </section>;
+}
+
+export function Result({ result, memberId, pending, host, solo, onRestart, onLobby }: {
+  result: RaceResult; memberId: string; pending: boolean; host: boolean; solo: boolean; onRestart: () => void; onLobby: () => void;
+}) {
+  const entry = result.entries.find(e => e.memberId === memberId);
+  const completed = result.outcome === 'COMPLETED' && entry?.status === 'FINISHED';
+  return <section className="glass result" aria-label={result.mode === 'practice' ? '연습 결과' : '경주 결과'}>
+    <span className="seal" aria-hidden="true">夢</span>
+    <span className="eyebrow">{result.mode === 'race' ? 'RACE COMPLETE' : completed ? 'PRACTICE COMPLETE' : 'PRACTICE ENDED'}</span>
+    <h2>{result.mode === 'race' ? (entry?.rank === 1 ? '가장 먼저 꿈에 닿았어요!' : '함께 달린 꿈의 기록') : completed ? '한 편의 꿈을 완주했어요.' : '연습을 마쳤어요.'}</h2>
+    {entry?.rank && result.mode === 'race' && <strong className="rank">{entry.rank}<small>위</small></strong>}
+    <strong className="time" data-testid="finish-time">{entry?.finishTimeMs != null ? formatTime(entry.finishTimeMs) : '기록 없음'}</strong>
+    <p className="small">{completed ? '1,800m · 나의 완주 기록' : `종료 사유: ${entry?.dnfReason ?? result.reason ?? result.outcome}`}</p>
+    {result.mode === 'race' && <table><thead><tr><th>순위</th><th>참가자</th><th>기록</th></tr></thead><tbody>{result.entries.map(e =>
+      <tr key={e.memberId} className={e.memberId === memberId ? 'self' : ''}><td>{e.rank ?? 'DNF'}</td>
+        <td><span className="number" style={badge(e.displayNumber)}>{e.displayNumber}</span>{e.nickname} · {vehicles[e.vehicleId]}</td>
+        <td>{e.finishTimeMs === null ? `${Math.floor(e.finalS)}m · ${e.dnfReason}` : formatTime(e.finishTimeMs)}</td></tr>)}</tbody></table>}
+    <div className="actions">{result.mode === 'practice' && host && solo && <button className="primary" disabled={pending} onClick={onRestart}>{pending ? '다음 연습 준비 중…' : '다시 달리기'} <span aria-hidden="true">↻</span></button>}
+      <button disabled={pending} onClick={onLobby}>{host ? '대기실로' : '다음 판 대기'}</button></div>
+  </section>;
+}

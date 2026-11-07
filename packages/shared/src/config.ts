@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import assetVersion from './asset-version.json' with { type: 'json' };
+import balanceData from '../../../docs/config/balance.v1.json' with { type: 'json' };
+import courseData from '../../../docs/config/course.v1.json' with { type: 'json' };
+import { ItemIdSchema, VehicleIdSchema } from './primitives';
+
+const positive = z.number().finite().positive();
+const ticks = z.number().int().positive();
+const multiplier = z.number().positive().max(1);
+const weights = z.strictObject({ wind: z.number().int().nonnegative(), ink: z.number().int().nonnegative(),
+  talisman: z.number().int().nonnegative(), wisp: z.number().int().nonnegative(), cloud: z.number().int().nonnegative() })
+  .refine((row) => Object.values(row).reduce((sum, value) => sum + value, 0) === 100, '아이템 가중치 합계는 100이어야 합니다.');
+
+export const BalanceConfigSchema = z.strictObject({
+  schemaVersion: z.literal(1), configVersion: z.string().min(1), status: z.literal('playtest-initial-values'),
+  network: z.strictObject({ simulationHz: ticks, snapshotHz: ticks, inputHz: ticks, inputStaleMs: positive,
+    interpolationMs: positive, extrapolationLimitMs: positive, pingIntervalMs: positive,
+    heartbeatTimeoutMs: positive, reconnectGraceMs: positive }),
+  room: z.strictObject({ maxMembers: z.literal(8), minRaceMembers: z.literal(2), practiceMembers: z.literal(1),
+    loadingTimeoutMs: positive, countdownMs: positive, resultsTimeoutMs: positive, emptyRoomTtlMs: positive, lobbyIdleTtlMs: positive }),
+  race: z.strictObject({ hardLimitTicks: ticks, finishWindowTicks: ticks, finishTieToleranceMs: positive,
+    spawnContactGraceTicks: ticks, spawnSpacingM: positive }),
+  movement: z.strictObject({ baseSpeedMps: positive, lateralMaxSpeedMps: positive, lateralAccelerationMps2: positive,
+    collisionRadiusM: positive, contactPasses: ticks, contactMaxCorrectionPerPlayerPerTickM: positive }),
+  pickup: z.strictObject({ radiusM: positive, lateralFractionOfAllowedHalfWidth: z.number().positive().max(1) }),
+  damage: z.strictObject({ postHitProtectionTicks: ticks, postBlockProtectionTicks: ticks,
+    obstacleSlowMultiplier: multiplier, obstacleSlowTicks: ticks }),
+  items: z.strictObject({
+    useCooldownTicks: ticks, maxRoomInk: ticks, maxRoomWisps: ticks,
+    wind: z.strictObject({ durationTicks: ticks, speedMultiplier: z.number().min(1) }),
+    ink: z.strictObject({ lifetimeTicks: ticks, spawnBehindM: positive, radiusM: positive, slowMultiplier: multiplier, slowTicks: ticks }),
+    talisman: z.strictObject({ durationTicks: ticks, charges: z.literal(1) }),
+    wisp: z.strictObject({ rangeM: positive, travelSpeedMps: positive, minTravelTicks: ticks,
+      maxTravelTicks: ticks, slowMultiplier: multiplier, slowTicks: ticks }),
+    cloud: z.strictObject({ durationTicks: ticks }),
+    weightsPercent: z.strictObject({ front: weights, middle: weights, back: weights, solo: weights }),
+  }),
+  vehicles: z.array(VehicleIdSchema).length(6),
+}).superRefine((value, ctx) => {
+  if (value.network.simulationHz % value.network.snapshotHz !== 0) {
+    ctx.addIssue({ code: 'custom', path: ['network', 'snapshotHz'], message: 'snapshotHz는 simulationHz의 약수여야 합니다.' });
+  }
+  if (new Set(value.vehicles).size !== 6) {
+    ctx.addIssue({ code: 'custom', path: ['vehicles'], message: '탈것 ID는 중복될 수 없습니다.' });
+  }
+  if (value.items.wisp.minTravelTicks > value.items.wisp.maxTravelTicks) {
+    ctx.addIssue({ code: 'custom', path: ['items', 'wisp'], message: '최소 이동 tick이 최대값보다 큽니다.' });
+  }
+});
+
+const distance = z.number().finite().nonnegative();
+export const CourseConfigSchema = z.strictObject({
+  schemaVersion: z.literal(1), courseId: z.literal('cloud-road'), courseVersion: z.string().min(1),
+  displayName: z.string().min(1), lengthM: positive,
+  centerline: z.strictObject({ method: z.literal('integrate-unit-heading-midpoint'), sampleStepM: positive,
+    headingKeysDegrees: z.array(z.strictObject({ s: distance, heading: z.number().finite() })).min(2) }),
+  widthKeysM: z.array(z.strictObject({ s: distance, width: positive })).min(2),
+  sections: z.array(z.strictObject({ id: z.string().min(1), startS: distance, endS: positive })).min(1),
+  pickupGateDistancesM: z.array(positive),
+  obstacles: z.array(z.strictObject({ id: z.string().min(1), s: distance, d: z.number().finite(), radiusM: positive, visual: z.string().min(1) })),
+}).superRefine((value, ctx) => {
+  const fail = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+  for (const [name, keys] of [
+    ['headingKeysDegrees', value.centerline.headingKeysDegrees], ['widthKeysM', value.widthKeysM],
+  ] as const) {
+    if (keys[0]?.s !== 0 || keys.at(-1)?.s !== value.lengthM || keys.some((key, index) => index > 0 && key.s <= keys[index - 1]!.s)) {
+      fail([name], '키는 0부터 코스 끝까지 엄격한 오름차순이어야 합니다.');
+    }
+  }
+  if (value.sections[0]?.startS !== 0 || value.sections.at(-1)?.endS !== value.lengthM ||
+      value.sections.some((section, index) => section.startS >= section.endS || (index > 0 && section.startS !== value.sections[index - 1]!.endS))) {
+    fail(['sections'], '구간은 코스 전체를 빈틈없이 덮어야 합니다.');
+  }
+  if (new Set(value.sections.map((section) => section.id)).size !== value.sections.length) fail(['sections'], '구간 ID 중복');
+  if (new Set(value.obstacles.map((obstacle) => obstacle.id)).size !== value.obstacles.length) fail(['obstacles'], '장애물 ID 중복');
+  if (value.pickupGateDistancesM.some((s, index, all) => s >= value.lengthM || (index > 0 && s <= all[index - 1]!))) fail(['pickupGateDistancesM'], '게이트는 코스 안에서 오름차순이어야 합니다.');
+  if (value.obstacles.some((obstacle) => obstacle.s > value.lengthM - 80)) fail(['obstacles'], '결승 전 80m에는 장애물을 배치하지 않습니다.');
+});
+
+export type BalanceConfig = z.infer<typeof BalanceConfigSchema>;
+export type CourseConfig = z.infer<typeof CourseConfigSchema>;
+export const loadBalanceConfig = (value: unknown): BalanceConfig => BalanceConfigSchema.parse(value);
+export const loadCourseConfig = (value: unknown): CourseConfig => CourseConfigSchema.parse(value);
+export const BALANCE = loadBalanceConfig(balanceData);
+export const COURSE = loadCourseConfig(courseData);
+export const CONFIG_VERSION = BALANCE.configVersion;
+export const COURSE_VERSION = COURSE.courseVersion;
+export const ASSET_MANIFEST_HASH = assetVersion.hash;
+
+export function validateGameConfig(balance: BalanceConfig, course: CourseConfig): void {
+  if (course.widthKeysM.some((key) => key.width <= balance.movement.collisionRadiusM * 2)) throw new Error('도로 폭이 주행자보다 좁습니다.');
+  if (balance.items.weightsPercent.solo[ItemIdSchema.enum.wisp] !== 0) throw new Error('1인 연습에서 상대 공격을 추첨할 수 없습니다.');
+}
+validateGameConfig(BALANCE, COURSE);

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "courseId": "cloud-road",
+  "courseVersion": "course-1.0.0",
+  "displayName": "청운길",
+  "lengthM": 1800,
+  "centerline": {
+    "method": "integrate-unit-heading-midpoint",
+    "sampleStepM": 1,
+    "headingKeysDegrees": [
+      { "s": 0, "heading": -10 },
+      { "s": 420, "heading": 10 },
+      { "s": 820, "heading": -15 },
+      { "s": 1400, "heading": 15 },
+      { "s": 1800, "heading": 0 }
+    ]
+  },
+  "widthKeysM": [
+    { "s": 0, "width": 12 },
+    { "s": 480, "width": 12 },
+    { "s": 500, "width": 9 },
+    { "s": 740, "width": 9 },
+    { "s": 760, "width": 12 },
+    { "s": 1800, "width": 12 }
+  ],
+  "sections": [
+    { "id": "village", "startS": 0, "endS": 420 },
+    { "id": "flower-bridge", "startS": 420, "endS": 820 },
+    { "id": "bamboo", "startS": 820, "endS": 1400 },
+    { "id": "cloud-garden", "startS": 1400, "endS": 1800 }
+  ],
+  "pickupGateDistancesM": [120, 240, 360, 480, 600, 720, 840, 960, 1080, 1200, 1320, 1440, 1560, 1680],
+  "obstacles": [
+    { "id": "o01", "s": 260, "d": -3, "radiusM": 0.9, "visual": "stone-basket" },
+    { "id": "o02", "s": 350, "d": 2.5, "radiusM": 0.8, "visual": "small-cart" },
+    { "id": "o03", "s": 570, "d": 0, "radiusM": 0.8, "visual": "flower-basket" },
+    { "id": "o04", "s": 690, "d": -2, "radiusM": 0.8, "visual": "stone-basket" },
+    { "id": "o05", "s": 930, "d": 2.5, "radiusM": 1, "visual": "bamboo-bundle" },
+    { "id": "o06", "s": 1040, "d": -2.5, "radiusM": 1, "visual": "bamboo-bundle" },
+    { "id": "o07", "s": 1160, "d": 0, "radiusM": 0.9, "visual": "stone-basket" },
+    { "id": "o08", "s": 1290, "d": 3, "radiusM": 1, "visual": "bamboo-bundle" },
+    { "id": "o09", "s": 1450, "d": -3, "radiusM": 0.9, "visual": "flower-basket" },
+    { "id": "o10", "s": 1580, "d": 1.5, "radiusM": 0.8, "visual": "small-cart" }
+  ]
+}

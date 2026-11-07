@@ -1,0 +1,127 @@
+import { BALANCE } from '@mong-racing/shared';
+import { Keyboard } from '../input/keyboard';
+import type { Session } from '../net/session';
+import { DreamScene } from '../render/dream-scene';
+import { audio } from '../audio/mixer';
+import { preferences, renderResolution } from '../settings/preferences';
+import { sampleFrame, type Hud } from './frame';
+import { Prediction } from './prediction';
+import { visualFrame } from './visuals';
+
+export type ViewportProps = {
+  session: Session; settings: boolean; onSettings: () => void;
+  onReady: (ready: boolean) => void; onFailure: (failed: boolean) => void; onHud: (hud: Hud) => void;
+};
+
+const low = () => preferences.get().quality === 'low';
+
+export class ViewportRuntime {
+  private scene: DreamScene | null = null;
+  private prediction = new Prediction();
+  private keyboard: Keyboard;
+  private frameId = 0;
+  private last = 0;
+  private idleDt = 0;
+  private hudAt = 0;
+  private blocked = true;
+  private lost = false;
+  private raceId = '';
+  private phase = '';
+  private countdown = 0;
+  private quality = low();
+  private cleanup: (() => void)[] = [];
+
+  constructor(private props: () => ViewportProps) {
+    this.keyboard = new Keyboard(() => this.sendInput(0), () => this.props().onSettings(), () => { void this.props().session.useItem(); });
+    this.keyboard.setBlocked(true);
+  }
+
+  init(host: HTMLElement) {
+    const scene = this.scene = new DreamScene(host, this.quality);
+    const resize = () => scene.resize(host.clientWidth, host.clientHeight, renderResolution(host.clientWidth, host.clientHeight));
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    resize();
+    const input = setInterval(() => this.sendInput(this.blocked ? 0 : this.keyboard.axis), 1000 / BALANCE.network.inputHz);
+    const effects = this.props().session.subscribeEffects(event => { scene.event(event); audio.event(event, this.props().session.memberId); });
+    const quality = preferences.subscribe(() => this.applyQuality(resize));
+    scene.canvas.addEventListener('webglcontextlost', this.contextLost);
+    scene.canvas.addEventListener('webglcontextrestored', this.contextRestored);
+    this.cleanup.push(() => observer.disconnect(), () => clearInterval(input), effects, quality);
+    this.frameId = requestAnimationFrame(this.loop);
+    this.props().onFailure(false);
+    this.props().onReady(true);
+  }
+
+  private applyQuality(resize: () => void) {
+    if (low() === this.quality) return;
+    this.quality = low();
+    this.scene?.setQuality(this.quality);
+    this.scene?.rebuildScenery(this.quality);
+    resize();
+  }
+
+  private sendInput(axis: -1 | 0 | 1) { this.prediction.record(this.props().session.input(axis), axis); }
+
+  private loop = (now: number) => {
+    this.frameId = requestAnimationFrame(this.loop);
+    const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+    this.last = now;
+    const phase = this.props().session.getView().room?.phase ?? '';
+    const live = phase === 'RACING' || phase === 'COUNTDOWN';
+    this.idleDt += dt;
+    // Menus render at ~30fps to save power; racing renders every display frame.
+    if (!live && this.idleDt < 1 / 32) return;
+    this.tick(live ? dt : Math.min(0.05, this.idleDt));
+    this.idleDt = 0;
+  };
+
+  private tick(dt: number) {
+    const props = this.props(), session = props.session, view = session.getView();
+    const blocked = props.settings || this.lost || view.connection !== 'connected' || view.room?.phase !== 'RACING'
+      || !session.snapshot?.players.some(p => p.memberId === session.memberId && p.status === 'ACTIVE');
+    if (blocked !== this.blocked) { this.blocked = blocked; this.keyboard.setBlocked(blocked); }
+    const hud = sampleFrame(session, this.prediction, blocked ? 0 : this.keyboard.axis, dt);
+    this.track(view.room?.raceContext?.raceId ?? '', view.room?.phase ?? '', hud.countdown);
+    if (!this.lost) this.scene?.frame(visualFrame(session, hud), dt);
+    const driving = this.phase === 'RACING' && !hud.spectating && !document.hidden;
+    audio.drive(driving ? hud.speed / BALANCE.movement.baseSpeedMps : null);
+    if (performance.now() - this.hudAt >= 66) { this.hudAt = performance.now(); props.onHud(hud); }
+  }
+
+  private track(raceId: string, phase: string, countdown: number) {
+    if (raceId !== this.raceId) { this.raceId = raceId; this.scene?.reset(); }
+    if (phase === 'COUNTDOWN' && countdown !== this.countdown && countdown > 0) audio.play('beep');
+    this.countdown = countdown;
+    if (phase === this.phase) return;
+    if (phase === 'RACING' && this.phase === 'COUNTDOWN') audio.play('go');
+    this.phase = phase;
+    audio.phase(phase);
+  }
+
+  private contextLost = (event: Event) => {
+    event.preventDefault();
+    this.lost = true;
+    this.keyboard.clear();
+    this.props().onFailure(true); this.props().onReady(false);
+    this.props().session.report(new Error('WebGL 그래픽 연결을 복구하고 있어요. 서버 주행은 계속됩니다.'));
+  };
+
+  private contextRestored = () => {
+    this.lost = false;
+    this.props().session.resync();
+    this.props().onFailure(false); this.props().onReady(true);
+    this.props().session.clearError();
+  };
+
+  destroy() {
+    cancelAnimationFrame(this.frameId);
+    this.cleanup.forEach(fn => fn());
+    this.keyboard.destroy();
+    audio.drive(null);
+    this.scene?.canvas.removeEventListener('webglcontextlost', this.contextLost);
+    this.scene?.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
+    this.scene?.dispose();
+    this.scene = null;
+  }
+}

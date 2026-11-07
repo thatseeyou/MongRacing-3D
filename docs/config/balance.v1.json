@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "configVersion": "balance-1.0.0",
+  "status": "playtest-initial-values",
+  "network": {
+    "simulationHz": 30,
+    "snapshotHz": 15,
+    "inputHz": 20,
+    "inputStaleMs": 250,
+    "interpolationMs": 100,
+    "extrapolationLimitMs": 100,
+    "pingIntervalMs": 2000,
+    "heartbeatTimeoutMs": 6000,
+    "reconnectGraceMs": 10000
+  },
+  "room": {
+    "maxMembers": 8,
+    "minRaceMembers": 2,
+    "practiceMembers": 1,
+    "loadingTimeoutMs": 30000,
+    "countdownMs": 3000,
+    "resultsTimeoutMs": 120000,
+    "emptyRoomTtlMs": 60000,
+    "lobbyIdleTtlMs": 1800000
+  },
+  "race": {
+    "hardLimitTicks": 5400,
+    "finishWindowTicks": 600,
+    "finishTieToleranceMs": 1,
+    "spawnContactGraceTicks": 90,
+    "spawnSpacingM": 1.4
+  },
+  "movement": {
+    "baseSpeedMps": 12,
+    "lateralMaxSpeedMps": 4.5,
+    "lateralAccelerationMps2": 24,
+    "collisionRadiusM": 0.6,
+    "contactPasses": 4,
+    "contactMaxCorrectionPerPlayerPerTickM": 0.12
+  },
+  "pickup": {
+    "radiusM": 0.9,
+    "lateralFractionOfAllowedHalfWidth": 0.6
+  },
+  "damage": {
+    "postHitProtectionTicks": 60,
+    "postBlockProtectionTicks": 15,
+    "obstacleSlowMultiplier": 0.7,
+    "obstacleSlowTicks": 30
+  },
+  "items": {
+    "useCooldownTicks": 9,
+    "maxRoomInk": 32,
+    "maxRoomWisps": 16,
+    "wind": { "durationTicks": 90, "speedMultiplier": 1.35 },
+    "ink": { "lifetimeTicks": 180, "spawnBehindM": 3, "radiusM": 1.15, "slowMultiplier": 0.7, "slowTicks": 36 },
+    "talisman": { "durationTicks": 240, "charges": 1 },
+    "wisp": { "rangeM": 180, "travelSpeedMps": 90, "minTravelTicks": 18, "maxTravelTicks": 60, "slowMultiplier": 0.65, "slowTicks": 36 },
+    "cloud": { "durationTicks": 90 },
+    "weightsPercent": {
+      "front": { "wind": 15, "ink": 35, "talisman": 25, "wisp": 15, "cloud": 10 },
+      "middle": { "wind": 25, "ink": 20, "talisman": 20, "wisp": 20, "cloud": 15 },
+      "back": { "wind": 40, "ink": 5, "talisman": 15, "wisp": 25, "cloud": 15 },
+      "solo": { "wind": 25, "ink": 25, "talisman": 25, "wisp": 0, "cloud": 25 }
+    }
+  },
+  "vehicles": ["car", "carriage", "bicycle", "motorcycle", "horse", "scooter"]
+}
