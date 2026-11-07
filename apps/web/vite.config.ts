@@ -7,7 +7,7 @@ const proxy = {
 };
 
 export default defineConfig({
-  server: { host: '127.0.0.1', port: 5273, strictPort: true, proxy },
-  preview: { host: '127.0.0.1', port: 4273, strictPort: true, proxy },
+  server: { host: '0.0.0.0', port: 5273, strictPort: true, proxy },
+  preview: { host: '0.0.0.0', port: 4273, strictPort: true, proxy },
   build: { chunkSizeWarningLimit: 1200 },
 });

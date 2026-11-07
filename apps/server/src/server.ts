@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { createOperations } from './operations.js';
+import { defaultOrigins } from './origins.js';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createClock, type Clock } from './clock.js';
@@ -19,7 +20,7 @@ export function createGameServer(options: ServerOptions = {}) {
   const clock = options.clock ?? createClock();
   const now = () => clock.now();
   const rooms = new Map<string, Room>();
-  const origins = new Set(options.allowedOrigins ?? ['http://localhost:5273', 'http://127.0.0.1:5273', 'http://localhost:4273', 'http://127.0.0.1:4273']);
+  const origins = new Set(options.allowedOrigins ?? defaultOrigins());
   const operations = createOperations(() => ({ rooms: rooms.size, connections: [...rooms.values()].reduce((sum, room) => sum + room.state.members.filter(member => member.connected).length, 0),
     ...Object.fromEntries(['LOBBY','LOADING','COUNTDOWN','RACING','RESULTS'].map(phase => [phase, [...rooms.values()].filter(room => room.state.phase === phase).length])) }));
   const http = createServer(createHttpHandler(rooms, now, origins, operations, new Set(options.trustedProxyIps ?? [])));
@@ -50,7 +51,7 @@ export function createGameServer(options: ServerOptions = {}) {
     rooms, advance, operations,
     drain() { operations.drain(); },
     get activeRaces() { return [...rooms.values()].filter(room => ['LOADING', 'COUNTDOWN', 'RACING'].includes(room.state.phase)).length; },
-    async listen(port = 3101, host = '127.0.0.1'): Promise<number> {
+    async listen(port = 3101, host = '0.0.0.0'): Promise<number> {
       await new Promise<void>((resolve, reject) => { http.once('error', reject); http.listen(port, host, resolve); });
       return (http.address() as AddressInfo).port;
     },
