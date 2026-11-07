@@ -5,6 +5,7 @@ import { useRoom, type RoomController } from './useRoom';
 import { Home, Lobby, Result } from './panels';
 import { RaceHud } from './RaceHud';
 import { Settings } from './Settings';
+import { rememberName } from './names';
 
 const connectionLabels = { idle: '접속 대기', connecting: '연결 중', connected: '연결됨', reconnecting: '다시 연결 중', failed: '연결 끊김' };
 
@@ -25,7 +26,7 @@ export function App() {
       </div>
     </header>
     {!room ? <Home pending={view.pending || view.connection === 'connecting'} invitation={invitation} invitationInfo={view.invitation}
-      onCreate={(nickname, vehicle) => void (invitation ? session.join(nickname, vehicle) : session.create(nickname, vehicle))} />
+      onCreate={(nickname, vehicle) => { rememberName(nickname); void (invitation ? session.join(nickname, vehicle) : session.create(nickname, vehicle)); }} />
       : <RoomLayer control={control} />}
     {view.error && <div className="toast glass" role="alert"><p>{view.error}</p>
       {view.expired ? <><a href="/">홈으로</a><button onClick={() => session.rejoin()}>링크로 새로 입장</button></>

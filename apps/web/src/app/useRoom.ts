@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ASSET_MANIFEST_HASH, CONFIG_VERSION, COURSE_VERSION } from '@mong-racing/shared';
 import { emptyHud } from '../game/frame';
 import { Session } from '../net/session';
+import { uniqueDefaultName } from './names';
 
 function useLoading(session: Session, rendererReady: boolean, rendererFailed: boolean) {
   const view = useSyncExternalStore(session.subscribe, session.getView);
@@ -41,6 +42,19 @@ function useSessionLifecycle(session: Session, active: boolean) {
   }, [active, session]);
 }
 
+function useDistinctDefaultName(session: Session) {
+  const view = useSyncExternalStore(session.subscribe, session.getView);
+  const sent = useRef('');
+  useEffect(() => {
+    const room = view.room, self = room?.members.find(m => m.memberId === session.memberId);
+    if (!room || !self || room.phase !== 'LOBBY' || view.connection !== 'connected') return;
+    const nickname = uniqueDefaultName(room, self);
+    if (!nickname || sent.current === `${room.roomId}:${nickname}`) return;
+    sent.current = `${room.roomId}:${nickname}`;
+    void session.command('member.update', { nickname, vehicleId: self.vehicleId }).catch(error => session.report(error));
+  }, [view.room, view.connection, session]);
+}
+
 export function useRoom() {
   const [session] = useState(() => new Session());
   const view = useSyncExternalStore(session.subscribe, session.getView);
@@ -54,6 +68,7 @@ export function useRoom() {
   const active = room?.phase === 'RACING' || room?.phase === 'COUNTDOWN';
   useSessionLifecycle(session, active);
   useLoading(session, rendererReady, rendererFailed);
+  useDistinctDefaultName(session);
   const action = async (task: () => Promise<void>) => {
     setBusy(true); session.clearError();
     try { await task(); } catch (error) { session.report(error); }

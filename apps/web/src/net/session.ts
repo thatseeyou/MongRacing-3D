@@ -60,7 +60,6 @@ export class Session {
       if (!response.ok) throw new Error(body.error?.message ?? '연습실을 만들 수 없어요. 다시 시도해 주세요.');
       const data = CreateRoomResponseSchema.parse(body);
       sessionStorage.setItem(storageKey(data.invitePath), JSON.stringify(data));
-      localStorage.setItem('mong-racing:nickname', nickname);
       history.pushState({}, '', data.invitePath);
       this.attach(data);
     } catch (error) { this.report(error); }
@@ -77,7 +76,6 @@ export class Session {
       if (!response.ok) throw new Error(`입장할 수 없어요. (${body.error?.code})`);
       const data = JoinRoomResponseSchema.parse(body);
       sessionStorage.setItem(storageKey(location.pathname), JSON.stringify(data));
-      localStorage.setItem('mong-racing:nickname', nickname);
       this.attach(data);
     } catch (error) { this.report(error); }
     finally { this.update({ pending: false }); }

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PublicRoomResponse, RaceResult, RoomState, VehicleId } from '@mong-racing/shared';
 import { RACER_COLORS } from '../render/racers/rig-parts';
 import { useThumbnails, vehicles, VehiclePicker, VehicleThumb } from './vehicles';
+import { previewName, savedName } from './names';
 
 export function formatTime(ms: number) {
   const centis = Math.floor(ms / 10);
@@ -26,7 +27,11 @@ function invitationText(info: PublicRoomResponse | null) {
 export function Home({ pending, invitation, invitationInfo, onCreate }: {
   pending: boolean; invitation: boolean; invitationInfo: PublicRoomResponse | null; onCreate: (nickname: string, vehicleId: VehicleId) => void;
 }) {
-  const [nickname, setNickname] = useState(localStorage.getItem('mong-racing:nickname') ?? '꿈꾸는 레이서');
+  const [nickname, setNickname] = useState(() => savedName() ?? previewName());
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (invitationInfo && !touched && !savedName()) setNickname(previewName(invitationInfo.roomId, invitationInfo.memberCount));
+  }, [invitationInfo, touched]);
   const [vehicleId, setVehicleId] = useState<VehicleId>('car');
   return <main className="home">
     <section className="hero">
@@ -38,7 +43,7 @@ export function Home({ pending, invitation, invitationInfo, onCreate }: {
     <form className="glass home-card" onSubmit={e => { e.preventDefault(); onCreate(nickname, vehicleId); }}>
       {invitation && <p className="invitation" role="status">{invitationText(invitationInfo)}</p>}
       <label htmlFor="nickname">레이서 이름</label>
-      <input id="nickname" value={nickname} maxLength={16} required autoComplete="nickname" onChange={e => setNickname(e.target.value)} />
+      <input id="nickname" value={nickname} maxLength={16} required autoComplete="nickname" onChange={e => { setTouched(true); setNickname(e.target.value); }} />
       <VehiclePicker value={vehicleId} onChange={setVehicleId} />
       <button className="primary" disabled={pending || !nickname.trim()}>{pending ? '연결 준비 중…' : invitation ? '초대받은 방 입장' : '꿈의 방 만들기'} <span aria-hidden="true">→</span></button>
       <p className="small">PC 키보드 · 자동 전진 · 약 2분 30초 · 최대 8인</p>
@@ -52,6 +57,7 @@ export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpda
 }) {
   const member = room.members.find(m => m.memberId === memberId)!;
   const [nickname, setNickname] = useState(member.nickname);
+  useEffect(() => setNickname(member.nickname), [member.nickname]);
   const [copied, setCopied] = useState(false);
   const thumbs = useThumbnails();
   const host = room.hostMemberId === memberId, solo = room.members.length === 1;
