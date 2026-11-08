@@ -1,0 +1,12 @@
+.guide-dialog { max-width: 560px; max-height: 86vh; overflow-y: auto; }
+.guide-dialog h3 { margin: 1.2rem 0 0.4rem; font-size: 1rem; color: var(--gold); }
+.guide-dialog p { margin: 0.3rem 0; line-height: 1.6; }
+.guide-items { list-style: none; margin: 0.8rem 0; padding: 0; display: grid; gap: 0.7rem; }
+.guide-items li { display: flex; align-items: center; gap: 0.9rem; }
+.guide-items .orb { flex: none; width: 44px; height: 44px; font-size: 1.3rem; color: #fff; }
+.guide-items strong { display: block; }
+.guide-items small { color: var(--muted); line-height: 1.5; }
+.guide-odds { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1.2rem; font-size: 0.9rem; text-align: center; }
+.guide-odds th, .guide-odds td { padding: 0.35rem; border-bottom: 1px solid var(--line); }
+.guide-odds thead th { font-size: 1.15rem; font-weight: normal; }
+.guide-odds tbody th { text-align: left; font-weight: normal; color: var(--muted); }

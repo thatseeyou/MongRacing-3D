@@ -5,6 +5,7 @@ import { useRoom, type RoomController } from './useRoom';
 import { Home, Lobby, Result } from './panels';
 import { RaceHud } from './RaceHud';
 import { Settings } from './Settings';
+import { Guide } from './Guide';
 import { rememberName } from './names';
 import { courseInfo } from './courses';
 
@@ -14,14 +15,17 @@ export function App() {
   const control = useRoom();
   useAudio();
   const { session, view, room, settings, setSettings, setHud, setRendererReady, setRendererFailed, leave, busy } = control;
+  const [guide, setGuide] = useState(false);
   const invitation = location.pathname.startsWith('/r/');
   return <div className={`app phase-${room?.phase?.toLowerCase() ?? 'home'}`}>
-    <GameViewport session={session} settings={settings} onSettings={() => setSettings(v => !v)} onReady={setRendererReady} onFailure={setRendererFailed} onHud={setHud} />
+    {/* The global ESC handler toggles settings, so while the guide is open it must close the guide instead. */}
+    <GameViewport session={session} settings={settings || guide} onSettings={() => guide ? setGuide(false) : setSettings(v => !v)}onReady={setRendererReady} onFailure={setRendererFailed} onHud={setHud} />
     <div className="veil" aria-hidden="true" />
     <header className="topbar">
       <a className="brand" href="/" onClick={e => { if (room) { e.preventDefault(); void leave(); } }}><span>夢</span> Racing</a>
       <div className="topbar-actions">
         {room && <span className={`connection ${view.connection}`} role="status"><i />{connectionLabels[view.connection]}</span>}
+        <button className="text" onClick={() => setGuide(true)}>게임 설명</button>
         <button className="text" onClick={() => setSettings(true)}>설정</button>
         {room && <button className="text" disabled={busy} onClick={() => void leave()}>나가기</button>}
       </div>
@@ -34,6 +38,7 @@ export function App() {
         : view.connection === 'failed' && <button onClick={session.retry}>연결 재시도</button>}
       <button className="text" aria-label="오류 안내 닫기" onClick={session.clearError}>닫기</button></div>}
     {settings && <Settings onClose={() => setSettings(false)} />}
+    {guide && <Guide onClose={() => setGuide(false)} />}
     <div className="small-screen" role="note">夢 Racing은 PC 키보드용 게임이에요. 창을 1024 × 640 이상으로 넓혀 주세요.</div>
   </div>;
 }
