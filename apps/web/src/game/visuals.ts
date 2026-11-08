@@ -1,4 +1,4 @@
-import { BALANCE, type RacerView, type RoomState, type Snapshot } from '@mong-racing/shared';
+import { DEFAULT_CHARACTER, BALANCE, type RacerView, type RoomState, type Snapshot } from '@mong-racing/shared';
 import type { Session } from '../net/session';
 import type { CameraMode, RacerVisual, VisualFrame } from '../render/types';
 import type { Hud } from './frame';
@@ -11,7 +11,7 @@ const airProgress = (p: RacerView, tick: number) => tick < p.airUntilTick ? Math
 function fromSnapshot(players: RacerView[], snapshot: Snapshot, selfId: string, smoothTick: number): RacerVisual[] {
   const tick = snapshot.tick, targeted = new Set(snapshot.wisps.map(w => w.targetId));
   return players.map(p => ({
-    id: p.memberId, number: p.displayNumber, name: p.nickname, vehicle: p.vehicleId, s: p.s, d: p.d, vD: p.vD,
+    id: p.memberId, number: p.displayNumber, name: p.nickname, vehicle: p.vehicleId, character: p.characterId ?? DEFAULT_CHARACTER, s: p.s, d: p.d, vD: p.vD,
     vS: p.status === 'ACTIVE' ? p.vS : 0, self: p.memberId === selfId, hidden: p.status === 'DNF',
     wind: tick < p.windUntilTick, cloud: tick < p.cloudUntilTick, shield: p.shieldCharges > 0 && tick < p.shieldUntilTick,
     slow: tick < p.slowUntilTick, protect: tick < p.protectedUntilTick, targeted: targeted.has(p.memberId),
@@ -22,7 +22,7 @@ function fromSnapshot(players: RacerView[], snapshot: Snapshot, selfId: string, 
 function fromLobby(room: RoomState, selfId: string): RacerVisual[] {
   const members = room.members.filter(m => m.seatState !== 'waiting');
   return members.map((m, i) => ({
-    ...calm, id: m.memberId, number: m.displayNumber, name: m.nickname, vehicle: m.vehicleId, self: m.memberId === selfId,
+    ...calm, id: m.memberId, number: m.displayNumber, name: m.nickname, vehicle: m.vehicleId, character: m.characterId ?? DEFAULT_CHARACTER, self: m.memberId === selfId,
     s: 0, d: (i - (members.length - 1) / 2) * BALANCE.race.spawnSpacingM,
   }));
 }

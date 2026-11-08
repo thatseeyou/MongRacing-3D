@@ -174,7 +174,7 @@ export class Race {
 
 function createPlayer(member: MemberView, slot: number, count: number): RacerView {
   return { memberId: member.memberId, slot, displayNumber: member.displayNumber, nickname: member.nickname,
-    vehicleId: member.vehicleId, connected: member.connected, status: 'ACTIVE', s: 0,
+    vehicleId: member.vehicleId, characterId: member.characterId, connected: member.connected, status: 'ACTIVE', s: 0,
     d: (slot - (count - 1) / 2) * BALANCE.race.spawnSpacingM, vS: 0, vD: 0, liveOrder: slot + 1,
     finishTimeMs: null, finishRank: null, dnfReason: null, windUntilTick: 0, cloudUntilTick: 0,
     shieldUntilTick: 0, shieldCharges: 0, slowUntilTick: 0, slowMultiplier: 1, protectedUntilTick: 0,

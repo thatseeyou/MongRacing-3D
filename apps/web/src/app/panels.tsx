@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { COURSE_IDS, COURSES, type CourseId, type PublicRoomResponse, type RaceResult, type RoomState, type VehicleId } from '@mong-racing/shared';
+import { DEFAULT_CHARACTER, type CharacterId, COURSE_IDS, COURSES, type CourseId, type PublicRoomResponse, type RaceResult, type RoomState, type VehicleId } from '@mong-racing/shared';
 import { RACER_COLORS } from '../render/racers/rig-parts';
-import { useThumbnails, vehicles, VehiclePicker, VehicleThumb } from './vehicles';
+import { useThumbnails } from './useThumbnails';
+import { vehicles, VehiclePicker, VehicleThumb } from './vehicles';
 import { previewName, savedName } from './names';
 import { CoursePicker } from './courses';
+
+import { CharacterPicker } from './CharacterPicker';
+import { characters } from '../characters';
 
 export function formatTime(ms: number) {
   const centis = Math.floor(ms / 10);
@@ -26,7 +30,7 @@ function invitationText(info: PublicRoomResponse | null) {
 }
 
 export function Home({ pending, invitation, invitationInfo, onCreate }: {
-  pending: boolean; invitation: boolean; invitationInfo: PublicRoomResponse | null; onCreate: (nickname: string, vehicleId: VehicleId) => void;
+  pending: boolean; invitation: boolean; invitationInfo: PublicRoomResponse | null; onCreate: (nickname: string, vehicleId: VehicleId, characterId: CharacterId) => void;
 }) {
   const [nickname, setNickname] = useState(() => savedName() ?? previewName());
   const [touched, setTouched] = useState(false);
@@ -34,6 +38,7 @@ export function Home({ pending, invitation, invitationInfo, onCreate }: {
     if (invitationInfo && !touched && !savedName()) setNickname(previewName(invitationInfo.roomId, invitationInfo.memberCount));
   }, [invitationInfo, touched]);
   const [vehicleId, setVehicleId] = useState<VehicleId>('car');
+  const [characterId, setCharacterId] = useState<CharacterId>(DEFAULT_CHARACTER);
   return <main className="home">
     <section className="hero">
       <span className="eyebrow">DREAM ROADS · 3D DREAM RACING</span>
@@ -41,10 +46,11 @@ export function Home({ pending, invitation, invitationInfo, onCreate }: {
       <p className="tagline">구름 위로 이어진 세 갈래 꿈길. 친구들과 같은 꿈을 달려요.</p>
       <p className="route">{COURSE_IDS.map(id => COURSES[id].displayName).join(' · ')}</p>
     </section>
-    <form className="glass home-card" onSubmit={e => { e.preventDefault(); onCreate(nickname, vehicleId); }}>
+    <form className="glass home-card" onSubmit={e => { e.preventDefault(); onCreate(nickname, vehicleId, characterId); }}>
       {invitation && <p className="invitation" role="status">{invitationText(invitationInfo)}</p>}
       <label htmlFor="nickname">레이서 이름</label>
       <input id="nickname" value={nickname} maxLength={16} required autoComplete="nickname" onChange={e => { setTouched(true); setNickname(e.target.value); }} />
+      <CharacterPicker value={characterId} onChange={setCharacterId} disabled={pending} />
       <VehiclePicker value={vehicleId} onChange={setVehicleId} />
       <button className="primary" disabled={pending || !nickname.trim()}>{pending ? '연결 준비 중…' : invitation ? '초대받은 방 입장' : '꿈의 방 만들기'} <span aria-hidden="true">→</span></button>
       <p className="small">PC 키보드 · 자동 전진 · 코스당 약 2~3분 · 최대 8인</p>
@@ -54,9 +60,10 @@ export function Home({ pending, invitation, invitationInfo, onCreate }: {
 
 export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpdate, onKick, onCourse }: {
   room: RoomState; memberId: string; pending: boolean; ready: boolean; onStart: () => void; onCourse: (id: CourseId) => void;
-  onReady: (ready: boolean) => void; onUpdate: (nickname: string, vehicleId: VehicleId) => void; onKick: (id: string) => void;
+  onReady: (ready: boolean) => void; onUpdate: (nickname: string, vehicleId: VehicleId, characterId: CharacterId) => void; onKick: (id: string) => void;
 }) {
   const member = room.members.find(m => m.memberId === memberId)!;
+  const characterId = member.characterId ?? DEFAULT_CHARACTER;
   const [nickname, setNickname] = useState(member.nickname);
   useEffect(() => setNickname(member.nickname), [member.nickname]);
   const [copied, setCopied] = useState(false);
@@ -73,14 +80,15 @@ export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpda
       <button onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => setCopied(false))}>{copied ? '복사 완료' : '초대 링크 복사'}</button></div>
     <ul className="members">{room.members.map(m => <li key={m.memberId} className={m.memberId === memberId ? 'self' : ''}>
       <span className="number" style={badge(m.displayNumber)}>{m.displayNumber}</span><VehicleThumb id={m.vehicleId} thumbs={thumbs} />
-      <span className="who"><strong>{m.nickname}{m.memberId === memberId ? ' (나)' : ''}</strong><small>{vehicles[m.vehicleId]} · {m.connected ? (m.ready ? '준비 완료' : '준비 대기') : '재접속 대기'}</small></span>
+      <span className="who"><strong>{m.nickname}{m.memberId === memberId ? ' (나)' : ''}</strong><small>{characters[m.characterId ?? DEFAULT_CHARACTER].name} · {vehicles[m.vehicleId]} · {m.connected ? (m.ready ? '준비 완료' : '준비 대기') : '재접속 대기'}</small></span>
       {m.memberId === room.hostMemberId && <span className="host">방장</span>}
       {host && m.memberId !== memberId && <button className="text" disabled={pending} onClick={() => onKick(m.memberId)} aria-label={`${m.nickname} 내보내기`}>내보내기</button>}
     </li>)}</ul>
-    <form className="profile" onSubmit={e => { e.preventDefault(); onUpdate(nickname, member.vehicleId); }}>
+    <form className="profile" onSubmit={e => { e.preventDefault(); onUpdate(nickname, member.vehicleId, characterId); }}>
       <input aria-label="대기실 이름" required value={nickname} onChange={e => setNickname(e.target.value)} /><button disabled={pending}>이름 변경</button>
     </form>
-    <VehiclePicker value={member.vehicleId} disabled={pending} onChange={id => onUpdate(nickname, id)} />
+    <CharacterPicker value={characterId} disabled={pending} onChange={id => onUpdate(member.nickname, member.vehicleId, id)} />
+    <VehiclePicker value={member.vehicleId} disabled={pending} onChange={id => onUpdate(nickname, id, characterId)} />
     <div className="actions">{!solo && <button disabled={pending || !ready} onClick={() => onReady(!member.ready)}>{member.ready ? '준비 취소' : '준비 완료'}</button>}
       {host ? <button className="primary" disabled={pending || !ready || !canStart} onClick={onStart}>{pending ? '출발 준비 중…' : !ready ? '그래픽 준비 중…' : solo ? '연습 시작' : '함께 출발'} <span aria-hidden="true">→</span></button>
         : <p>방장이 전원 준비 후 출발해요.</p>}</div>

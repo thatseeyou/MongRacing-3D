@@ -12,7 +12,7 @@ const LEAN: Record<RacerVisual['vehicle'], number> = { car: 0.035, carriage: 0.0
   tuktuk: 0.045, palanquin: 0.025, segway: 0.07, wheelchair: 0.035 };
 const REAR = [new Vector3(0.42, 0.45, -0.95), new Vector3(-0.42, 0.45, -0.95)];
 const SHARED = new Set<Material>(Object.values(common));
-const keyOf = (v: RacerVisual) => `${v.vehicle}|${v.name}|${v.number}|${v.self}`;
+const keyOf = (v: RacerVisual) => `${v.vehicle}|${v.character}|${v.name}|${v.number}|${v.self}`;
 
 export class RacerActor {
   readonly group = new Group();
@@ -30,7 +30,7 @@ export class RacerActor {
   constructor(v: RacerVisual, private trailLayer: Object3D) {
     this.key = keyOf(v);
     const color = RACER_COLORS[(v.number - 1) % RACER_COLORS.length]!;
-    this.rig = buildVehicle(v.vehicle, color);
+    this.rig = buildVehicle(v.vehicle, color, v.character);
     this.aura = new Aura(color);
     this.plate = nameplate(v.number, v.name, color, v.self);
     this.plate.position.y = v.vehicle === 'horse' || v.vehicle === 'carriage' || v.vehicle === 'palanquin' ? 2.75 : 2.3;

@@ -4,6 +4,10 @@ export const IdSchema = z.string().min(1).max(256);
 export const NonnegativeSchema = z.number().finite().nonnegative();
 export const TickSchema = z.number().int().nonnegative();
 export const SequenceSchema = z.number().int().nonnegative();
+export const CharacterIdSchema = z.enum(['seonbi', 'mugwan', 'hwarang', 'shusheng', 'wuxia', 'agassi', 'gungnyeo', 'yeonhwa', 'guifei', 'xiake']);
+export type CharacterId = z.infer<typeof CharacterIdSchema>;
+export const DEFAULT_CHARACTER: CharacterId = 'seonbi';
+
 export const VehicleIdSchema = z.enum(['car', 'carriage', 'bicycle', 'motorcycle', 'horse', 'scooter', 'tuktuk', 'palanquin', 'segway', 'wheelchair']);
 export const ItemIdSchema = z.enum(['wind', 'ink', 'talisman', 'wisp', 'cloud']);
 export const PhaseSchema = z.enum(['LOBBY', 'LOADING', 'COUNTDOWN', 'RACING', 'RESULTS', 'CLOSED']);

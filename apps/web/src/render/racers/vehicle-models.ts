@@ -1,6 +1,6 @@
 import { BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, SphereGeometry, TorusGeometry, type Object3D } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { VehicleId } from '@mong-racing/shared';
+import { DEFAULT_CHARACTER, type CharacterId, type VehicleId } from '@mong-racing/shared';
 import { batchRigidParts, common, mesh, paint, rod, wheel, type Paint, type Wheel } from './rig-parts';
 import { palanquin, segway, tuktuk, wheelchair } from './additional-vehicles';
 import { rider } from './rider';
@@ -23,7 +23,6 @@ const car: Builder = (root, p) => {
   }
   mesh(box(0.18, 0.09, 0.02), common.gold, root, [0, 0.47, -1.025]);
   mesh(new TorusGeometry(0.19, 0.023, 6, 20), common.dark, root, [0, 0.84, 0.11], [0.36, 0, 0]);
-  rider('car', p, root, [0, 0.5, -0.1], 0.05);
   return { wheels: [[0.6, 0.65], [-0.6, 0.65], [0.6, -0.65], [-0.6, -0.65]].map(([x, z]) => wheel(root, [x!, 0.24, z!], 0.24, 'disc')), legs: [] };
 };
 
@@ -41,7 +40,6 @@ const carriage: Builder = (root, p) => {
     mesh(box(0.16, 0.36, 0.035), common.ivory, root, [x, 1.24, -0.9]);
   mesh(box(0.76, 0.035, 0.035), common.gold, root, [0, 1.25, -0.93]);
   mesh(box(1.1, 0.05, 1.25), p.neon, root, [0, 0.66, -0.25]);
-  rider('carriage', p, root, [0, 0.7, 0.5], 0.15);
   const wheels = [wheel(root, [0.64, 0.46, -0.5], 0.46, 'ring', common.gold), wheel(root, [-0.64, 0.46, -0.5], 0.46, 'ring', common.gold),
     wheel(root, [0.6, 0.32, 0.6], 0.32, 'ring', common.gold), wheel(root, [-0.6, 0.32, 0.6], 0.32, 'ring', common.gold)];
   return { wheels, legs: [] };
@@ -62,7 +60,6 @@ const bicycle: Builder = (root, p) => {
     mesh(new RoundedBoxGeometry(0.13, 0.24, 0.28, 1, 0.04), common.wood, root, [side * 0.14, 0.60, -0.49]);
   }
   rod([-0.15, 0.37, 0.03], [0.15, 0.37, 0.03], 0.025, common.metal, root);
-  rider('bicycle', p, root, [0, 0.92, -0.08], 0.4);
   return { wheels: [wheel(root, [0, 0.36, 0.54], 0.36, 'ring', p.neon), wheel(root, [0, 0.36, -0.52], 0.36, 'ring', p.neon)], legs: [] };
 };
 
@@ -80,7 +77,6 @@ const motorcycle: Builder = (root, p) => {
   }
   mesh(new RoundedBoxGeometry(0.34, 0.14, 0.42, 2, 0.06), p.body, root, [0, 0.77, -0.58], [-0.2, 0, 0]);
   mesh(box(0.23, 0.06, 0.04), common.taillight, root, [0, 0.77, -0.79]);
-  rider('motorcycle', p, root, [0, 0.88, -0.18], 0.5);
   return { wheels: [wheel(root, [0, 0.32, 0.64], 0.32, 'disc'), wheel(root, [0, 0.32, -0.62], 0.32, 'disc')], legs: [] };
 };
 
@@ -97,7 +93,6 @@ const horse: Builder = (root, p) => {
     rod([side * 0.13, 1.61, 0.88], [side * 0.17, 1.62, 0.23], 0.014, common.wood, root);
     mesh(new SphereGeometry(0.032, 8, 6), common.dark, root, [side * 0.11, 1.72, 0.8]);
   }
-  rider('horse', p, root, [0, 1.36, -0.05], 0.3);
   const legs = [[0.17, 0.38], [-0.17, 0.38], [0.17, -0.38], [-0.17, -0.38]].map(([x, z]) => {
     const pivot = new Group();
     pivot.position.set(x!, 0.92, z!);
@@ -118,15 +113,15 @@ const scooter: Builder = (root, p) => {
   mesh(new RoundedBoxGeometry(0.18, 0.045, 0.24, 2, 0.02), common.dark, root, [0, 0.25, -0.43], [0.16, 0, 0]);
   mesh(box(0.10, 0.035, 0.03), common.taillight, root, [0, 0.25, -0.54]);
   mesh(box(0.115, 0.14, 0.09), p.body, root, [0, 1.04, 0.38]);
-  rider('scooter', p, root, [0, 0.6, -0.08], 0.12);
   return { wheels: [wheel(root, [0, 0.11, 0.44], 0.11, 'disc', p.neon), wheel(root, [0, 0.11, -0.44], 0.11, 'disc', p.neon)], legs: [] };
 };
 
 const BUILDERS: Record<VehicleId, Builder> = { car, carriage, bicycle, motorcycle, horse, scooter, tuktuk, palanquin, segway, wheelchair };
 
-export function buildVehicle(kind: VehicleId, color: string): VehicleRig {
+export function buildVehicle(kind: VehicleId, color: string, character: CharacterId = DEFAULT_CHARACTER): VehicleRig {
   const root = new Group(), p = paint(color);
   const rig = BUILDERS[kind](root, p);
+  rider(kind, character, root);
   batchRigidParts(root);
   return { root, paint: p, ...rig };
 }

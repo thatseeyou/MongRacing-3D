@@ -1,7 +1,7 @@
 import {
-  CLIENT_BUILD, ClientMessageSchema, CreateRoomResponseSchema, JoinRoomResponseSchema, PublicRoomResponseSchema, ServerMessageSchema,
+  DEFAULT_CHARACTER, CLIENT_BUILD, ClientMessageSchema, CreateRoomResponseSchema, JoinRoomResponseSchema, PublicRoomResponseSchema, ServerMessageSchema,
 } from '@mong-racing/shared';
-import type { RaceResult, RoomState, ServerMessage, Snapshot, VehicleId, PublicRoomResponse, RaceEvent } from '@mong-racing/shared';
+import type { CharacterId, RaceResult, RoomState, ServerMessage, Snapshot, VehicleId, PublicRoomResponse, RaceEvent } from '@mong-racing/shared';
 import { ItemFeedback, rejectionText } from '../game/item-feedback';
 import { ServerClock } from './clock';
 
@@ -49,12 +49,12 @@ export class Session {
     this.listeners.forEach((listener) => listener());
   }
 
-  async create(nickname: string, vehicleId: VehicleId = 'car') {
+  async create(nickname: string, vehicleId: VehicleId = 'car', characterId: CharacterId = DEFAULT_CHARACTER) {
     this.update({ pending: true, error: null });
     try {
       const response = await fetch('/api/rooms', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname, vehicleId }),
+        body: JSON.stringify({ nickname, vehicleId, characterId }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? '연습실을 만들 수 없어요. 다시 시도해 주세요.');
@@ -66,11 +66,11 @@ export class Session {
     finally { this.update({ pending: false }); }
   }
 
-  async join(nickname: string, vehicleId: VehicleId) {
+  async join(nickname: string, vehicleId: VehicleId, characterId: CharacterId = DEFAULT_CHARACTER) {
     this.update({ pending: true, error: null });
     try {
       const response = await fetch(`/api/rooms/${location.pathname.split('/')[2]}/members`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, vehicleId }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname, vehicleId, characterId }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(`입장할 수 없어요. (${body.error?.code})`);

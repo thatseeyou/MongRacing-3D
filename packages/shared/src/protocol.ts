@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AxisSchema, CourseIdSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NicknameSchema,
+import { AxisSchema, CharacterIdSchema, CourseIdSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NicknameSchema,
   NonnegativeSchema, PhaseSchema, SequenceSchema, TickSchema, VehicleIdSchema } from './primitives';
 import { HeldItemSchema, RaceContextSchema, RaceResultSchema, RoomStateSchema, SnapshotSchema } from './models';
 
@@ -11,7 +11,7 @@ const commandBase = {
 const roomCommand = { ...commandBase, raceId: z.null() };
 const raceCommand = { ...commandBase, raceId: IdSchema };
 const empty = z.strictObject({});
-export const MemberProfileSchema = z.strictObject({ nickname: NicknameSchema, vehicleId: VehicleIdSchema });
+export const MemberProfileSchema = z.strictObject({ nickname: NicknameSchema, vehicleId: VehicleIdSchema, characterId: CharacterIdSchema.optional() });
 export const HelloMessageSchema = z.strictObject({
   ...envelope, type: z.literal('hello'), roomId: IdSchema, memberId: IdSchema,
   resumeToken: z.string().min(1).max(256), clientBuild: IdSchema,

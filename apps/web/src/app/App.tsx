@@ -31,7 +31,7 @@ export function App() {
       </div>
     </header>
     {!room ? <Home pending={view.pending || view.connection === 'connecting'} invitation={invitation} invitationInfo={view.invitation}
-      onCreate={(nickname, vehicle) => { rememberName(nickname); void (invitation ? session.join(nickname, vehicle) : session.create(nickname, vehicle)); }} />
+      onCreate={(nickname, vehicle, character) => { rememberName(nickname); void (invitation ? session.join(nickname, vehicle, character) : session.create(nickname, vehicle, character)); }} />
       : <RoomLayer control={control} />}
     {view.error && <div className="toast glass" role="alert"><p>{view.error}</p>
       {view.expired ? <><a href="/">홈으로</a><button onClick={() => session.rejoin()}>링크로 새로 입장</button></>
@@ -59,7 +59,7 @@ function RoomLayer({ control }: { control: RoomController }) {
   return <>
     {room.phase === 'LOBBY' && <><div className="course-title"><span className="eyebrow">{course.eyebrow}</span><h1>{course.name}</h1><p>{course.summary}</p><p className="route">{course.route}</p></div>
       <Lobby room={room} memberId={session.memberId} pending={busy || !connected} ready={rendererReady} onStart={() => void action(start)}
-        onReady={ready => command('member.ready', { ready })} onUpdate={(nickname, vehicleId) => command('member.update', { nickname, vehicleId })}
+        onReady={ready => command('member.ready', { ready })} onUpdate={(nickname, vehicleId, characterId) => command('member.update', { nickname, vehicleId, characterId })}
         onKick={targetMemberId => command('member.kick', { targetMemberId })} onCourse={courseId => command('room.course', { courseId })} /></>}
     {room.phase === 'LOADING' && <div className="center glass" role="status"><span className="eyebrow">PREPARING YOUR DREAM</span><h2>{course.name} · 꿈길을 펼치는 중…</h2>
       <ul className="loading">{room.members.map(m => <li key={m.memberId}>{m.nickname} · {room.raceContext?.loadedIds.includes(m.memberId) ? '준비 완료' : '준비 중'}</li>)}</ul></div>}

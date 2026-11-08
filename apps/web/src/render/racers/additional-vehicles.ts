@@ -1,7 +1,6 @@
 import { CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, SphereGeometry, TorusGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { batchRigidParts, common, mesh, rod, wheel, type Paint } from './rig-parts';
-import { rider } from './rider';
 
 const panel = (width: number, height: number, depth: number) => new RoundedBoxGeometry(width, height, depth, 2, 0.06);
 
@@ -21,7 +20,6 @@ export function tuktuk(root: Group, p: Paint) {
   rod([0, 0.25, 0.91], [0, 0.99, 0.54], 0.06, common.metal, root);
   rod([-0.24, 1, 0.53], [0.24, 1, 0.53], 0.03, common.dark, root);
   mesh(new SphereGeometry(0.13, 12, 8), common.headlight, root, [0, 0.76, 0.75]);
-  rider('tuktuk', p, root, [0, 0.69, 0.15], 0.08);
   const wheels = [-0.55, 0.55].map(x => wheel(root, [x, 0.25, -0.53], 0.25, 'disc'));
   wheels.push(wheel(root, [0, 0.25, 0.91], 0.25, 'disc'));
   return { wheels, legs: [] };
@@ -60,7 +58,6 @@ export function palanquin(root: Group, p: Paint) {
   }
   mesh(panel(0.98, 0.075, 1.14), common.gold, root, [0, 2.16, 0]);
   mesh(new ConeGeometry(0.77, 0.28, 4), p.body, root, [0, 2.33, 0], [0, Math.PI / 4, 0], [1, 1, 1.08]);
-  rider('palanquin', p, root, [0, 1.23, -0.1], 0.02);
   return { wheels: [], legs: [...porter(root, 1.11), ...porter(root, -1.11)] };
 }
 
@@ -70,7 +67,6 @@ export function segway(root: Group, p: Paint) {
   rod([0, 0.29, 0.20], [0, 1.23, 0.27], 0.055, common.metal, root);
   rod([-0.28, 1.23, 0.27], [0.28, 1.23, 0.27], 0.041, common.dark, root);
   mesh(panel(0.19, 0.12, 0.1), p.body, root, [0, 1.2, 0.28]);
-  rider('segway', p, root, [0, 0.85, -0.04], 0.06);
   return { wheels: [-0.44, 0.44].map(x => wheel(root, [x, 0.26, 0], 0.26, 'disc', p.neon)), legs: [] };
 }
 
@@ -89,6 +85,5 @@ export function wheelchair(root: Group, p: Paint) {
     mesh(new TorusGeometry(0.30, 0.022, 8, 28), common.metal, rear.pivot, [side * 0.07, 0, 0], [0, Math.PI / 2, 0]);
     wheels.push(rear, wheel(root, [x, 0.11, 0.27], 0.11, 'disc'));
   }
-  rider('wheelchair', p, root, [0, 0.64, -0.08], 0.08);
   return { wheels, legs: [] };
 }

@@ -76,3 +76,16 @@
 .course-picker button small { color: var(--muted); font-size: 0.75rem; }
 .course-picker button.selected { background: linear-gradient(160deg, rgba(255, 209, 102, 0.3), rgba(255, 122, 182, 0.18)); border-color: var(--gold); box-shadow: 0 0 22px rgba(255, 200, 100, 0.35); }
 .course-picker button:disabled:not(.selected) { opacity: 0.45; }
+
+.character-picker { padding: 0; margin: 0; border: 0; min-width: 0; }
+.character-picker legend { padding: 0; margin-bottom: 0.4rem; color: var(--muted); font-size: 0.82rem; }
+.character-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }
+.character-card { position: relative; display: grid; place-items: center; height: clamp(58px, 8vh, 80px); border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.character-card img { width: 100%; height: 100%; min-height: 0; object-fit: contain; border-radius: inherit; }
+.character-card input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.character-card:has(:checked) { border-color: var(--gold); background: rgba(255, 209, 102, 0.16); }
+.character-card:has(:focus-visible) { outline: 2px solid white; outline-offset: 2px; }
+.character-picker:disabled { opacity: 0.65; }
+.character-picker:disabled input { cursor: default; }
+.character-check { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--gold); color: #34263a; font-size: 11px; font-weight: bold; }
+.character-fallback { padding: 3px; text-align: center; font-size: 0.72rem; word-break: keep-all; }

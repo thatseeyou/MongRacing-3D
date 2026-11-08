@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  CourseIdSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NonnegativeSchema,
+  CharacterIdSchema, CourseIdSchema, DnfReasonSchema, IdSchema, ItemIdSchema, ModeSchema, NonnegativeSchema,
   PhaseSchema, RacerStatusSchema, SequenceSchema, TickSchema, VehicleIdSchema,
 } from './primitives';
 
@@ -8,7 +8,7 @@ const displayNumber = z.number().int().min(1).max(8);
 const finite = z.number().finite();
 
 export const MemberViewSchema = z.strictObject({
-  memberId: IdSchema, displayNumber, nickname: z.string(), vehicleId: VehicleIdSchema,
+  memberId: IdSchema, displayNumber, nickname: z.string(), vehicleId: VehicleIdSchema, characterId: CharacterIdSchema.optional(),
   ready: z.boolean(), connected: z.boolean(), joinedOrder: SequenceSchema,
   seatState: z.enum(['lobby', 'racer', 'waiting']), reconnectDeadlineMs: NonnegativeSchema.nullable(),
 });
@@ -24,7 +24,7 @@ export const RoomStateSchema = z.strictObject({
 });
 export const RacerViewSchema = z.strictObject({
   memberId: IdSchema, slot: z.number().int().min(0).max(7), displayNumber,
-  nickname: z.string(), vehicleId: VehicleIdSchema, status: RacerStatusSchema,
+  nickname: z.string(), vehicleId: VehicleIdSchema, characterId: CharacterIdSchema.optional(), status: RacerStatusSchema,
   connected: z.boolean(), s: NonnegativeSchema, d: finite, vS: NonnegativeSchema, vD: finite,
   liveOrder: displayNumber, finishTimeMs: NonnegativeSchema.nullable(), finishRank: displayNumber.nullable(),
   dnfReason: DnfReasonSchema.nullable(), windUntilTick: TickSchema, cloudUntilTick: TickSchema,
@@ -51,7 +51,7 @@ export const SnapshotSchema = z.strictObject({
   }).nullable(),
 });
 export const ResultEntrySchema = z.strictObject({
-  memberId: IdSchema, displayNumber, nickname: z.string(), vehicleId: VehicleIdSchema,
+  memberId: IdSchema, displayNumber, nickname: z.string(), vehicleId: VehicleIdSchema, characterId: CharacterIdSchema.optional(),
   rank: displayNumber.nullable(), finishTimeMs: NonnegativeSchema.nullable(), finalS: NonnegativeSchema,
   status: z.enum(['FINISHED', 'DNF']), dnfReason: DnfReasonSchema.nullable(),
 });

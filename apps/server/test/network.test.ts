@@ -20,7 +20,7 @@ beforeEach(async () => {
 afterEach(async () => { for (const socket of sockets) socket.terminate(); await server.close(); });
 
 async function create(): Promise<CreateRoomResponse> {
-  const response = await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nickname: '연습자', vehicleId: 'car' }) });
+  const response = await fetch(`${base}/api/rooms`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nickname: '연습자', vehicleId: 'car', characterId: 'guifei' }) });
   expect(response.status).toBe(201);
   return response.json() as Promise<CreateRoomResponse>;
 }
@@ -69,6 +69,8 @@ describe('HTTP and actual WebSocket integration', () => {
     expect(publicRoom).not.toHaveProperty('members');
     expect(publicRoom).not.toHaveProperty('resumeToken');
     const client = await connect(session);
+    expect(client.welcome.roomState.members[0]?.characterId).toBe('guifei');
+    expect((await command(client, 'member.update', { nickname: '연습자', vehicleId: 'car', characterId: 'xiake' })).ok).toBe(true);
     const raceId = await begin(client);
     for (let step = 1; step <= BALANCE.race.hardLimitTicks + 1; step++) {
       time += 1000 / 30;
@@ -77,6 +79,8 @@ describe('HTTP and actual WebSocket integration', () => {
     }
     await waitFor(() => client.messages.some(message => message.type === 'race.result'));
     const result = client.messages.find(message => message.type === 'race.result')! as Extract<ServerMessage, { type: 'race.result' }>;
+    expect(client.messages.find(m => m.type === 'race.start')?.initialSnapshot.players[0]).toMatchObject({ vehicleId: 'car', characterId: 'xiake' });
+    expect(result.result.entries[0]?.characterId).toBe('xiake');
     expect(result.result.entries[0]?.finishTimeMs).toBeGreaterThan(150000);
     expect(result.result.entries[0]?.finishTimeMs).toBeLessThan(BALANCE.race.hardLimitTicks * 1000 / BALANCE.network.simulationHz);
     const state = client.messages.filter(message => message.type === 'room.state').at(-1)!;

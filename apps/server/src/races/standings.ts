@@ -17,6 +17,6 @@ export function orderPlayers(players: RacerView[]): RacerView[] {
 
 export function resultEntries(players: RacerView[]): ResultEntry[] {
   return orderPlayers(players).map(p => ({ memberId: p.memberId, displayNumber: p.displayNumber,
-    nickname: p.nickname, vehicleId: p.vehicleId, rank: p.finishRank, finishTimeMs: p.finishTimeMs,
+    nickname: p.nickname, vehicleId: p.vehicleId, characterId: p.characterId, rank: p.finishRank, finishTimeMs: p.finishTimeMs,
     finalS: p.s, status: p.status as 'FINISHED' | 'DNF', dnfReason: p.dnfReason }));
 }
