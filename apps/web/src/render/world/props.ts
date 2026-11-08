@@ -86,7 +86,7 @@ export function arch(width: number): PropModel {
       tiledRoof(width + 3.2, 2.45, 1.05, 6.42),
       part(box(width + 1.8, 0.3, 0.65), '#356259', { at: [0, 6.32, 0] }),
       part(box(1, 1, 1), '#b8342c', { at: [0, 5.5, 0], scale: [width + 1.6, 0.26, 0.4] }),
-      part(box(1, 1, 1), '#f2e4c4', { at: [0, 5.95, 0.05], scale: [2.2, 0.75, 0.3] }),
+      part(box(1, 1, 1), '#f2e4c4', { at: [0, 5.95, 0.1], scale: [2.2, 0.75, 0.3] }),
     ]),
     glow: merge([part(new SphereGeometry(0.3, 10, 8), '#ffc35a', { at: [-x + 0.9, 4.9, 0], scale: [1, 1.3, 1] }), part(new SphereGeometry(0.3, 10, 8), '#ffc35a', { at: [x - 0.9, 4.9, 0], scale: [1, 1.3, 1] })]),
   };
