@@ -3,7 +3,7 @@ import { preferences } from '../settings/preferences';
 import { Music } from './music';
 import { SOUNDS, type SoundId } from './synth';
 
-type Engine = { osc: OscillatorNode; sub: OscillatorNode; filter: BiquadFilterNode; gain: GainNode };
+import { DriveAudio, type Driving } from './drive';
 
 class AudioMixer {
   private ctx: AudioContext | null = null;
@@ -11,7 +11,7 @@ class AudioMixer {
   private music!: GainNode;
   private effects!: GainNode;
   private loop: Music | null = null;
-  private engine: Engine | null = null;
+  private driving: DriveAudio | null = null;
   private unsubscribe: (() => void) | undefined;
 
   async activate() {
@@ -25,6 +25,7 @@ class AudioMixer {
     const ctx = this.ctx = new AudioContext();
     this.master = ctx.createGain(); this.music = ctx.createGain(); this.effects = ctx.createGain();
     this.music.connect(this.master); this.effects.connect(this.master); this.master.connect(ctx.destination);
+    this.driving = new DriveAudio(ctx, this.effects);
     this.loop = new Music(ctx, this.music);
     this.unsubscribe = preferences.subscribe(() => this.volumes());
     this.volumes();
@@ -55,30 +56,17 @@ class AudioMixer {
     if (event.kind === 'FINISHED') this.play('finish');
   }
 
-  drive(speed: number | null) {
-    if (this.ctx?.state !== 'running') return;
-    if (speed === null) { this.engine?.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); return; }
-    const e = this.engine ??= this.startEngine(this.ctx), t = this.ctx.currentTime;
-    e.osc.frequency.setTargetAtTime(60 + speed * 38, t, 0.08);
-    e.sub.frequency.setTargetAtTime(30 + speed * 19, t, 0.08);
-    e.filter.frequency.setTargetAtTime(380 + speed * 520, t, 0.08);
-    e.gain.gain.setTargetAtTime(0.035 + Math.max(0, speed - 1) * 0.06, t, 0.1);
+  drive(state: Driving | null) {
+    this.driving?.update(this.ctx?.state === 'running' ? state : null);
   }
 
-  private startEngine(ctx: AudioContext): Engine {
-    const osc = ctx.createOscillator(), sub = ctx.createOscillator(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-    osc.type = 'sawtooth'; sub.type = 'triangle'; filter.type = 'lowpass'; gain.gain.value = 0;
-    osc.connect(filter); sub.connect(filter); filter.connect(gain).connect(this.effects);
-    osc.start(); sub.start();
-    return { osc, sub, filter, gain };
-  }
-
-  visibility(hidden: boolean) { if (hidden) void this.ctx?.suspend(); else void this.activate(); }
+  visibility(hidden: boolean) { if (hidden) { this.drive(null); void this.ctx?.suspend(); } else void this.activate(); }
 
   destroy() {
+    this.drive(null);
     this.loop?.stop(); this.unsubscribe?.();
     void this.ctx?.close();
-    this.ctx = null; this.engine = null; this.loop = null;
+    this.ctx = null; this.driving = null; this.loop = null;
   }
 }
 

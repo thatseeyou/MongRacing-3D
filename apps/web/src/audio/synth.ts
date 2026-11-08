@@ -1,6 +1,6 @@
 export type Tone = { freq: number; at: number; dur: number; type?: OscillatorType; gain?: number; slide?: number; attack?: number };
 
-export function tone(ctx: AudioContext, out: AudioNode, t: Tone) {
+export function tone(ctx: BaseAudioContext, out: AudioNode, t: Tone) {
   const osc = ctx.createOscillator(), env = ctx.createGain(), peak = t.gain ?? 0.2, attack = t.attack ?? 0.008;
   osc.type = t.type ?? 'sine';
   osc.frequency.setValueAtTime(t.freq, t.at);
@@ -14,7 +14,7 @@ export function tone(ctx: AudioContext, out: AudioNode, t: Tone) {
 }
 
 let noiseBuffer: AudioBuffer | null = null;
-function noise(ctx: AudioContext) {
+function noise(ctx: BaseAudioContext) {
   if (noiseBuffer?.sampleRate === ctx.sampleRate) return noiseBuffer;
   noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const data = noiseBuffer.getChannelData(0);
@@ -22,7 +22,7 @@ function noise(ctx: AudioContext) {
   return noiseBuffer;
 }
 
-export function whoosh(ctx: AudioContext, out: AudioNode, at: number, dur: number, from: number, to: number, gain = 0.25) {
+export function whoosh(ctx: BaseAudioContext, out: AudioNode, at: number, dur: number, from: number, to: number, gain = 0.25) {
   const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), env = ctx.createGain();
   source.buffer = noise(ctx); source.loop = true;
   filter.type = 'bandpass'; filter.Q.value = 1.2;
@@ -37,7 +37,7 @@ export function whoosh(ctx: AudioContext, out: AudioNode, at: number, dur: numbe
 }
 
 const note = (semitone: number) => 440 * Math.pow(2, (semitone - 9) / 12);
-const arpeggio = (ctx: AudioContext, out: AudioNode, at: number, notes: number[], step: number, type: OscillatorType, gain: number) =>
+const arpeggio = (ctx: BaseAudioContext, out: AudioNode, at: number, notes: number[], step: number, type: OscillatorType, gain: number) =>
   notes.forEach((n, i) => tone(ctx, out, { freq: note(n), at: at + i * step, dur: 0.45, type, gain }));
 
 export const SOUNDS = {

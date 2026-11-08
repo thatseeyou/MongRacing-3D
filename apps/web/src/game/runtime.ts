@@ -94,7 +94,9 @@ export class ViewportRuntime {
     this.scene?.setCourse(courseOf(session));
     if (!this.lost) this.scene?.frame(visualFrame(session, hud), dt);
     const driving = this.phase === 'RACING' && !hud.spectating && !document.hidden;
-    audio.drive(driving ? hud.speed / BALANCE.movement.baseSpeedMps : null);
+    const self = driving && view.connection === 'connected' ? hud.standings.find(p => p.memberId === session.memberId) : undefined;
+    audio.drive(self ? { vehicle: self.vehicleId, speed: self.vS / BALANCE.movement.baseSpeedMps,
+      airborne: self.airUntilTick > (session.snapshot?.tick ?? 0) } : null);
     if (performance.now() - this.hudAt >= 66) { this.hudAt = performance.now(); props.onHud(hud); }
   }
 

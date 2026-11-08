@@ -22,7 +22,7 @@ _갱신: 2026-11-07 (코스 3종)_
 | `apps/web/src/render/racers/` | 절차적 탈것(`vehicle-models`, `additional-vehicles`)·탑승자(`rider`)·공통 부품(`rig-parts`), 이름표, 효과 오라, 액터 수명 | 탈것·레이서 표현 수정 시 |
 | `apps/web/src/render/fx/` | 파티클·충격파·트레일, `hazards.ts` 먹물/도깨비불, `effects.ts` 이벤트→연출 | 아이템·피격 연출 수정 시 |
 | `apps/web/src/app/`, `styles/` | React UI(홈·대기실·결과·HUD·미니맵), `courses.tsx` 코스 문구·구간 이름·코스 선택기, CSS | 화면 UI 수정 시 |
-| `apps/web/src/audio/` | WebAudio 합성 효과음·음악·엔진음 | 소리 수정 시 |
+| `apps/web/src/audio/` | WebAudio 합성 효과음·음악·탈것별 주행음(`vehicle-sounds.ts`, 재생은 `drive.ts`) | 소리 수정 시 |
 | `apps/server/test/`, `packages/shared/tests/` | 원작 단위·통합 테스트 | 회귀 확인 시 |
 
 ## 알아둘 점
