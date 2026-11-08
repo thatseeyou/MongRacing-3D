@@ -14,7 +14,6 @@ export class CourseSet {
   readonly group = new Group();
   readonly theme: Theme;
   private mountains: Mountains;
-  private track: Track;
   private landmarks: Landmarks;
   private gates: Gates;
   private obstacles: Obstacles;
@@ -23,12 +22,12 @@ export class CourseSet {
   constructor(private space: CourseSpace, low: boolean) {
     this.theme = createTheme(space.course.config.sections);
     this.mountains = new Mountains(56, space);
-    this.track = new Track(space, this.theme);
+    const track = new Track(space);
     this.landmarks = new Landmarks(space);
     this.gates = new Gates(space);
     this.obstacles = new Obstacles(space);
     this.scenery = new Scenery(low, space, this.theme);
-    this.group.add(this.mountains.mesh, this.track.group, this.landmarks.group, this.gates.group, this.obstacles.group, this.scenery.group);
+    this.group.add(this.mountains.mesh, track.group, this.landmarks.group, this.gates.group, this.obstacles.group, this.scenery.group);
   }
 
   setQuality(low: boolean) {
@@ -41,7 +40,6 @@ export class CourseSet {
   update(palette: Palette, camera: Vector3, time: number, consumedGates: ReadonlySet<string>) {
     this.mountains.update(palette, camera);
     this.scenery.update(palette);
-    this.track.update(time);
     this.landmarks.update(time);
     this.gates.update(time, consumedGates);
     this.obstacles.update(time);
