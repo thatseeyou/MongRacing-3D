@@ -54,45 +54,6 @@ export function lanternPost(): PropModel {
   };
 }
 
-export function blossomTree(seed: number): PropModel {
-  const random = seeded(seed), parts = [part(cyl(0.18, 0.3, 3.2, 6), '#5a3a3a', { at: [0, 1.6, 0], rot: [0, 0, 0.12] })];
-  for (let i = 0; i < 5; i++) {
-    const angle = i * 1.3 + random();
-    const spread = 1.0 + random() * 0.55;
-    parts.push(part(cyl(0.09, 0.15, 1.85), '#634448', { at: [Math.cos(angle) * 0.52, 2.9, Math.sin(angle) * 0.52], rot: [0, -angle, -0.62] }));
-    parts.push(part(blob(0.75, seed + 15 + i), '#ffd8d9', { at: [Math.cos(angle) * spread, 4.35, Math.sin(angle) * spread], scale: [1.1, 0.68, 1] }));
-    parts.push(part(blob(1.0 + random() * 0.6, seed + i), i % 2 ? '#ffb7d0' : '#ff8fb8', { at: [Math.cos(angle) * 1.1, 3.4 + random() * 1.1, Math.sin(angle) * 1.1] }));
-  }
-  return { body: merge(parts) };
-}
-
-export function bambooGrove(seed: number): PropModel {
-  const random = seeded(seed), parts = [];
-  for (let i = 0; i < 7; i++) {
-    const x = (random() - 0.5) * 3.4, z = (random() - 0.5) * 3.4, h = 8 + random() * 7, lean = (random() - 0.5) * 0.12;
-    const stem = [part(cyl(0.075, 0.12, h, 6), i % 2 ? '#608e52' : '#97ba67', { at: [0, h / 2, 0] })];
-    for (let n = 1.6; n < h; n += 1.6) {
-      stem.push(part(cyl(0.115, 0.125, 0.09, 6), '#435d40', { at: [0, n, 0] }));
-      if (n < h * 0.45) continue;
-      const yaw = random() * Math.PI * 2;
-      const spray = part(new IcosahedronGeometry(1, 0), '#629450', { scale: [0.8, 0.11, 0.21], rot: [0, 0, 0.28], at: [0.67, n + 0.16, 0] });
-      stem.push(spray.rotateY(yaw));
-    }
-    parts.push(merge(stem).rotateZ(lean).translate(x, 0, z));
-  }
-  return { body: merge(parts) };
-}
-
-export function goldenTree(seed: number, leaves: [string, string] = ['#f3c450', '#ffd970']): PropModel {
-  const random = seeded(seed), parts = [part(cyl(0.22, 0.36, 3.6, 7), '#6a4a3a', { at: [0, 1.8, 0] })], glow = [];
-  for (let i = 0; i < 4; i++) {
-    const angle = i * 1.7 + random();
-    parts.push(part(blob(1.3 + random() * 0.5, seed + i), i % 2 ? leaves[0] : leaves[1], { at: [Math.cos(angle) * 1.2, 3.9 + random(), Math.sin(angle) * 1.2] }));
-    glow.push(part(new SphereGeometry(0.16, 8, 6), '#ffe9a0', { at: [Math.cos(angle) * 1.7, 3.1, Math.sin(angle) * 1.7] }));
-  }
-  return { body: merge(parts), glow: merge(glow) };
-}
-
 export function pavilion(): PropModel {
   const parts = [part(cyl(2.4, 2.6, 0.5, 6), '#e8dccb', { at: [0, 0.25, 0] })];
   for (let i = 0; i < 6; i++) parts.push(part(cyl(0.12, 0.12, 2.6, 6), '#b8342c', { at: [Math.cos(i * Math.PI / 3) * 1.9, 1.8, Math.sin(i * Math.PI / 3) * 1.9] }));

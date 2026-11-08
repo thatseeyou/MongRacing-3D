@@ -3,7 +3,8 @@ import { seeded } from '../math';
 import type { CourseSpace } from '../space';
 import type { Palette, Theme } from '../theme';
 import { glowMaterial, sceneryMaterial } from '../materials';
-import { bambooGrove, blossomTree, cloudPuff, goldenTree, house, island, lanternPost, pavilion, type PropModel } from './props';
+import { cloudPuff, house, island, lanternPost, pavilion, type PropModel } from './props';
+import { bambooGrove, broadleafTree } from './trees';
 
 const BIOMES: Record<string, [string, number][]> = {
   village: [['house', 3], ['lantern', 2], ['blossom0', 1]],
@@ -14,10 +15,16 @@ const BIOMES: Record<string, [string, number][]> = {
   'moonlit-lake': [['lantern', 3], ['pavilion', 2], ['blossom1', 1], ['house', 1]],
 };
 
-const MODELS: Record<string, () => PropModel> = {
+const MODELS: Record<string, (detailed: boolean) => PropModel> = {
   house, lantern: lanternPost, pavilion,
-  ...Object.fromEntries([0, 1, 2].flatMap(i => [[`blossom${i}`, () => blossomTree(11 + i)], [`bamboo${i}`, () => bambooGrove(31 + i)], [`golden${i}`, () => goldenTree(51 + i)], [`island${i}`, () => island(71 + i)], [`maple${i}`, () => goldenTree(61 + i, ['#d9442b', '#ff7a3d'])]])),
 };
+for (let i = 0; i < 3; i++) {
+  MODELS[`blossom${i}`] = detailed => broadleafTree('cherry', 11 + i, detailed);
+  MODELS[`bamboo${i}`] = detailed => bambooGrove(31 + i, detailed);
+  MODELS[`golden${i}`] = detailed => broadleafTree('golden', 51 + i, detailed);
+  MODELS[`maple${i}`] = detailed => broadleafTree('maple', 61 + i, detailed);
+  MODELS[`island${i}`] = () => island(71 + i);
+}
 
 const up = new Vector3(0, 1, 0);
 const transform = (at: Vector3, yaw: number, scale: number | Vector3) =>
@@ -82,7 +89,7 @@ export class Scenery {
     populate(space, theme, random, low ? 0.55 : 1, add);
     roadsideLanterns(space, add);
     for (const [kind, matrices] of placed) {
-      const model = MODELS[kind]!();
+      const model = MODELS[kind]!(!low);
       this.group.add(instanced(model.body, sceneryMaterial, matrices, !low));
       if (model.glow) this.group.add(instanced(model.glow, glowMaterial, matrices, false));
     }
