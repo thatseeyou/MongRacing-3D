@@ -2,6 +2,7 @@ import { BoxGeometry, CapsuleGeometry, ConeGeometry, CylinderGeometry, Group, Sp
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { VehicleId } from '@mong-racing/shared';
 import { batchRigidParts, common, mesh, paint, rod, wheel, type Paint, type Wheel } from './rig-parts';
+import { palanquin, segway, tuktuk, wheelchair } from './additional-vehicles';
 import { rider } from './rider';
 
 export type VehicleRig = { root: Group; wheels: Wheel[]; legs: Object3D[]; paint: Paint };
@@ -121,7 +122,7 @@ const scooter: Builder = (root, p) => {
   return { wheels: [wheel(root, [0, 0.11, 0.44], 0.11, 'disc', p.neon), wheel(root, [0, 0.11, -0.44], 0.11, 'disc', p.neon)], legs: [] };
 };
 
-const BUILDERS: Record<VehicleId, Builder> = { car, carriage, bicycle, motorcycle, horse, scooter };
+const BUILDERS: Record<VehicleId, Builder> = { car, carriage, bicycle, motorcycle, horse, scooter, tuktuk, palanquin, segway, wheelchair };
 
 export function buildVehicle(kind: VehicleId, color: string): VehicleRig {
   const root = new Group(), p = paint(color);

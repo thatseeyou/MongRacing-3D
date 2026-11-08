@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { expect } from 'vitest';
-import { ServerMessageSchema, type ServerMessage, type JoinRoomResponse, type CreateRoomResponse, type RoomState } from '@mong-racing/shared';
+import { BALANCE, ServerMessageSchema, type ServerMessage, type JoinRoomResponse, type CreateRoomResponse, type RoomState } from '@mong-racing/shared';
 import { createGameServer } from '../src/server.js';
 
 type Welcome = Extract<ServerMessage, { type: 'welcome' }>;
@@ -19,7 +19,7 @@ export async function harness() {
   const base = `http://127.0.0.1:${await server.listen(0)}`;
   const sockets: WebSocket[] = [];
   const clients: Client[] = [];
-  const profile = (n: number) => ({ nickname: `레이서${n}`, vehicleId: ['car', 'carriage', 'bicycle', 'motorcycle', 'horse', 'scooter'][n % 6] });
+  const profile = (n: number) => ({ nickname: `레이서${n}`, vehicleId: BALANCE.vehicles[n % BALANCE.vehicles.length] });
   async function post(path: string, n: number) {
     return fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(profile(n)) });
   }

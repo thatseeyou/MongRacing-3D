@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { VehicleIdSchema, type VehicleId } from '@mong-racing/shared';
 import { renderVehicleThumbnails } from '../render/thumbnails';
 
-export const vehicles: Record<VehicleId, string> = { car: '자동차', carriage: '마차', bicycle: '자전거', motorcycle: '오토바이', horse: '말', scooter: '킥보드' };
+export const vehicles: Record<VehicleId, string> = { car: '자동차', carriage: '마차', bicycle: '자전거', motorcycle: '오토바이', horse: '말', scooter: '킥보드',
+  tuktuk: '툭툭', palanquin: '가마', segway: '세그웨이', wheelchair: '휠체어' };
 const ids = VehicleIdSchema.options;
 
 let cache: Record<VehicleId, string> | null = null;

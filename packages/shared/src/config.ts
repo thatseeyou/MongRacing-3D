@@ -41,12 +41,12 @@ export const BalanceConfigSchema = z.strictObject({
     cloud: z.strictObject({ durationTicks: ticks }),
     weightsPercent: z.strictObject({ front: weights, middle: weights, back: weights, solo: weights }),
   }),
-  vehicles: z.array(VehicleIdSchema).length(6),
+  vehicles: z.array(VehicleIdSchema).length(VehicleIdSchema.options.length),
 }).superRefine((value, ctx) => {
   if (value.network.simulationHz % value.network.snapshotHz !== 0) {
     ctx.addIssue({ code: 'custom', path: ['network', 'snapshotHz'], message: 'snapshotHz는 simulationHz의 약수여야 합니다.' });
   }
-  if (new Set(value.vehicles).size !== 6) {
+  if (new Set(value.vehicles).size !== value.vehicles.length) {
     ctx.addIssue({ code: 'custom', path: ['vehicles'], message: '탈것 ID는 중복될 수 없습니다.' });
   }
   if (value.items.wisp.minTravelTicks > value.items.wisp.maxTravelTicks) {
@@ -93,6 +93,7 @@ export const COURSES: Readonly<Record<CourseId, CourseConfig>> = {
 };
 export const COURSE_IDS = CourseIdSchema.options;
 export const CONFIG_VERSION = BALANCE.configVersion;
+export const CLIENT_BUILD = assetVersion.version;
 export const ASSET_MANIFEST_HASH = assetVersion.hash;
 
 export function validateGameConfig(balance: BalanceConfig, course: CourseConfig): void {

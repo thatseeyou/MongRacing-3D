@@ -15,12 +15,13 @@ export function renderVehicleThumbnails(ids: readonly VehicleId[], color: string
   const scene = new Scene(), camera = new PerspectiveCamera(28, 4 / 3, 0.1, 50), sun = new DirectionalLight('#fff4e6', 3);
   sun.position.set(3, 5, 4);
   scene.add(new HemisphereLight('#ffe9f4', '#4a3a6a', 1.6), sun);
-  camera.position.set(3.2, 2.1, 4.1);
-  camera.lookAt(0, 0.75, 0);
   const result = {} as Record<VehicleId, string>;
   for (const id of ids) {
     const rig = buildVehicle(id, color);
     rig.root.rotation.y = -0.25;
+    camera.position.set(3.2, 2.1, 4.1);
+    if (id === 'palanquin') camera.position.multiplyScalar(1.18);
+    camera.lookAt(0, id === 'palanquin' ? 1.13 : 0.75, 0);
     scene.add(rig.root);
     renderer.render(scene, camera);
     result[id] = renderer.domElement.toDataURL('image/png');

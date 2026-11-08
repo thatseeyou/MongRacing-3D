@@ -29,6 +29,10 @@ const POSES: Record<VehicleId, Pose> = {
   bicycle: { grip: [0.24, 0.96, 0.42], boot: [0.13, 0.37, 0.03] },
   motorcycle: { grip: [0.27, 1.02, 0.55], boot: [0.23, 0.44, 0.01] },
   horse: { grip: [0.17, 1.62, 0.23], boot: [0.32, 0.91, -0.05] },
+  tuktuk: { grip: [0.22, 1, 0.53], boot: [0.13, 0.50, 0.5] },
+  palanquin: { grip: [0.36, 1.42, 0.12], boot: [0.15, 1.13, 0.32] },
+  segway: { grip: [0.25, 1.23, 0.27], boot: [0.17, 0.41, 0] },
+  wheelchair: { grip: [0.40, 0.69, -0.11], boot: [0.13, 0.23, 0.42] },
   scooter: { grip: [0.21, 1.08, 0.36], boot: [0.055, 0.22, -0.12] },
 };
 

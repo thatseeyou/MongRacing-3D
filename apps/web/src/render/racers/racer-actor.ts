@@ -8,7 +8,8 @@ import { common, RACER_COLORS } from './rig-parts';
 import { buildVehicle, type VehicleRig } from './vehicle-models';
 
 const JUMP_HEIGHT = 1.6;
-const LEAN: Record<string, number> = { car: 0.035, carriage: 0.03, bicycle: 0.1, motorcycle: 0.12, horse: 0.05, scooter: 0.09 };
+const LEAN: Record<RacerVisual['vehicle'], number> = { car: 0.035, carriage: 0.03, bicycle: 0.1, motorcycle: 0.12, horse: 0.05, scooter: 0.09,
+  tuktuk: 0.045, palanquin: 0.025, segway: 0.07, wheelchair: 0.035 };
 const REAR = [new Vector3(0.42, 0.45, -0.95), new Vector3(-0.42, 0.45, -0.95)];
 const SHARED = new Set<Material>(Object.values(common));
 const keyOf = (v: RacerVisual) => `${v.vehicle}|${v.name}|${v.number}|${v.self}`;
@@ -32,7 +33,7 @@ export class RacerActor {
     this.rig = buildVehicle(v.vehicle, color);
     this.aura = new Aura(color);
     this.plate = nameplate(v.number, v.name, color, v.self);
-    this.plate.position.y = v.vehicle === 'horse' || v.vehicle === 'carriage' ? 2.75 : 2.3;
+    this.plate.position.y = v.vehicle === 'horse' || v.vehicle === 'carriage' || v.vehicle === 'palanquin' ? 2.75 : 2.3;
     this.body.add(this.rig.root);
     this.group.add(this.body, this.aura.group, this.plate);
     this.trails = [new Color(2.2, 3.4, 3.6), new Color(3.2, 3.2, 3.6)].map(c => new Trail(c, 0.12));

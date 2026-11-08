@@ -1,5 +1,5 @@
 import {
-  ClientMessageSchema, CreateRoomResponseSchema, JoinRoomResponseSchema, PublicRoomResponseSchema, ServerMessageSchema,
+  CLIENT_BUILD, ClientMessageSchema, CreateRoomResponseSchema, JoinRoomResponseSchema, PublicRoomResponseSchema, ServerMessageSchema,
 } from '@mong-racing/shared';
 import type { RaceResult, RoomState, ServerMessage, Snapshot, VehicleId, PublicRoomResponse, RaceEvent } from '@mong-racing/shared';
 import { ItemFeedback, rejectionText } from '../game/item-feedback';
@@ -112,7 +112,7 @@ export class Session {
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(`${protocol}//${location.host}/ws`);
     this.socket = socket;
-    socket.onopen = () => this.send({ v: 1, type: 'hello', ...this.credentials, clientBuild: '3d-1.0.0' });
+    socket.onopen = () => this.send({ v: 1, type: 'hello', ...this.credentials, clientBuild: CLIENT_BUILD });
     socket.onmessage = (event) => this.receive(event.data);
     socket.onclose = () => { if (this.socket === socket) this.disconnected(); };
     socket.onerror = () => { this.update({ error: '서버에 연결할 수 없어요. 로컬 서버 실행 상태를 확인해 주세요.' }); };

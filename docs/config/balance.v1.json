@@ -76,5 +76,5 @@
       "solo": { "wind": 25, "ink": 25, "talisman": 25, "wisp": 0, "cloud": 25 }
     }
   },
-  "vehicles": ["car", "carriage", "bicycle", "motorcycle", "horse", "scooter"]
+  "vehicles": ["car", "carriage", "bicycle", "motorcycle", "horse", "scooter", "tuktuk", "palanquin", "segway", "wheelchair"]
 }
