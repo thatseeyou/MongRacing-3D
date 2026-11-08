@@ -11,25 +11,55 @@ function canvas(draw: (ctx: CanvasRenderingContext2D) => void) {
   return element;
 }
 
+function flagstone(ctx: CanvasRenderingContext2D, x: number, y: number, shade: number) {
+  const face = ctx.createLinearGradient(x, y, x + 34, y + 68);
+  face.addColorStop(0, `rgb(${shade + 21},${shade + 13},${shade + 36})`);
+  face.addColorStop(0.08, `rgb(${shade + 5},${shade},${shade + 23})`);
+  face.addColorStop(1, `rgb(${shade - 5},${shade - 8},${shade + 12})`);
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.roundRect(x + 1.5, y + 1.5, 125, 61, [5, 2, 4, 3]);
+  ctx.fill();
+}
+
 function paintStone(ctx: CanvasRenderingContext2D) {
   const random = seeded(3);
-  ctx.fillStyle = '#2e2440';
+  ctx.fillStyle = '#393444';
   ctx.fillRect(0, 0, W, H);
-  for (let y = 0; y < H; y += 64) for (let x = (y / 64) % 2 ? -48 : 0; x < W; x += 96) {
-    const shade = 70 + Math.floor(random() * 26);
-    ctx.fillStyle = `rgb(${shade + 6},${shade - 8},${shade + 30})`;
-    ctx.fillRect(x + 3, y + 3, 90, 58);
+  for (let row = 0; row < H / 64; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = col * 128 - (row % 2) * 64;
+      const shade = 71 + Math.floor(random() * 13);
+      flagstone(ctx, x, row * 64, shade);
+      if (x < 0) flagstone(ctx, x + W, row * 64, shade);
+    }
   }
-  for (let i = 0; i < 2500; i++) {
-    ctx.fillStyle = `rgba(255,220,255,${random() * 0.05})`;
-    ctx.fillRect(random() * W, random() * H, 2 + random() * 3, 2 + random() * 3);
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(243,223,208,0.06)' : 'rgba(27,25,43,0.08)';
+    ctx.fillRect(random() * W, random() * H, 1 + random() * 5, 1);
   }
 }
 
 function paintInlay(ctx: CanvasRenderingContext2D, color: string) {
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 22, H); ctx.fillRect(W - 22, 0, 22, H);
-  for (let y = 0; y < H; y += 128) ctx.fillRect(W / 2 - 4, y + 20, 8, 72);
+  ctx.fillStyle = ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  for (const edge of [16, W - 16]) {
+    ctx.fillRect(edge - 7, 0, 2, H);
+    ctx.fillRect(edge + 5, 0, 2, H);
+    for (let y = 0; y < H; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(edge, y); ctx.lineTo(edge + 5, y + 16);
+      ctx.lineTo(edge, y + 32); ctx.lineTo(edge - 5, y + 16);
+      ctx.closePath(); ctx.stroke();
+    }
+  }
+  for (let y = 0; y < H; y += 128) {
+    ctx.fillRect(W / 2 - 1.5, y + 16, 3, 54);
+    ctx.beginPath();
+    ctx.moveTo(W / 2, y + 76); ctx.lineTo(W / 2 + 4, y + 87);
+    ctx.lineTo(W / 2, y + 98); ctx.lineTo(W / 2 - 4, y + 87);
+    ctx.closePath(); ctx.fill();
+  }
 }
 
 function texture(element: HTMLCanvasElement, srgb: boolean) {

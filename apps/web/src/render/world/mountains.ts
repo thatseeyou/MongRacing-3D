@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, ConeGeometry, InstancedMesh, Matrix4, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { seeded } from '../math';
 import type { CourseSpace } from '../space';
-import { jitter } from '../geometry';
+import { SUN_DIRECTION } from './sky';
 import type { Palette } from '../theme';
 
 const vertexShader = /* glsl */`
@@ -17,22 +17,30 @@ const vertexShader = /* glsl */`
 
 // Ink-wash look: each ridge fades into the haze by distance instead of scene fog, so far layers stay visible.
 const fragmentShader = /* glsl */`
-  uniform vec3 uTint, uHaze, uCamera; varying vec3 vColor; varying vec3 vWorld;
+  uniform vec3 uTint, uHaze, uCamera, uSunDir; varying vec3 vColor; varying vec3 vWorld;
   void main() {
     float haze = smoothstep(250.0, 1700.0, length(vWorld - uCamera));
-    vec3 col = mix(vColor * uTint, uHaze, 0.2 + 0.65 * haze);
-    col = mix(col, uHaze, smoothstep(-10.0, -55.0, vWorld.y) * 0.7);
+    vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    float light = max(dot(normal, uSunDir), 0.0);
+    vec3 rock = vColor * uTint * (0.64 + light * 1.45);
+    float mist = 1.0 - smoothstep(-18.0, 115.0, vWorld.y);
+    vec3 col = mix(rock, uHaze, 0.12 + 0.58 * haze + 0.19 * mist);
+    col = mix(col, uHaze, (1.0 - smoothstep(-55.0, -10.0, vWorld.y)) * 0.7);
     gl_FragColor = vec4(col, 1.0);
   }`;
 
 function mountainGeometry() {
-  const random = seeded(7);
-  const geometry = jitter(new ConeGeometry(1, 1, 8, 5).toNonIndexed(), 0.18, random);
+  const geometry = new ConeGeometry(1, 1, 20, 8, true);
   geometry.translate(0, 0.5, 0);
   const position = geometry.attributes.position!;
   const colors = new Float32Array(position.count * 3);
   const low = new Color('#3a3456'), high = new Color('#f4ecff'), c = new Color();
   for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const angle = Math.atan2(z, x);
+    const ridge = 1 + 0.23 * Math.sin(angle * 5 + y) + 0.13 * Math.cos(angle * 3 - 2 * y);
+    const radius = ridge * (1 + 0.35 * Math.sin(y * Math.PI));
+    position.setXYZ(i, x * radius + y * y * 0.28, y, z * radius - y * y * 0.16);
     c.copy(low).lerp(high, Math.pow(Math.max(0, position.getY(i)), 2.2));
     colors.set([c.r, c.g, c.b], i * 3);
   }
@@ -55,7 +63,7 @@ function placements(count: number, space: CourseSpace) {
 
 export class Mountains {
   readonly mesh: InstancedMesh;
-  private uniforms = { uTint: { value: new Color() }, uHaze: { value: new Color() }, uCamera: { value: new Vector3() } };
+  private uniforms = { uTint: { value: new Color() }, uHaze: { value: new Color() }, uCamera: { value: new Vector3() }, uSunDir: { value: SUN_DIRECTION } };
 
   constructor(count: number, space: CourseSpace) {
     const material = new ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, vertexColors: true, fog: false });

@@ -7,13 +7,29 @@ const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d);
 const cyl = (top: number, bottom: number, h: number, seg = 8) => new CylinderGeometry(top, bottom, h, seg);
 const blob = (r: number, seed: number) => jitter(new IcosahedronGeometry(r, 1), r * 0.35, seeded(seed));
 
+function tiledRoof(width: number, depth: number, rise: number, eave: number) {
+  const ribs = Math.ceil(width / 0.4);
+  const roof = new BoxGeometry(width, 0.13, depth, ribs * 2, 1, 8);
+  const vertices = roof.attributes.position!;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), z = vertices.getZ(i);
+    const end = Math.abs(2 * x / width), slope = Math.abs(2 * z / depth);
+    const pitch = rise * Math.max(0, 1 - slope) ** 1.6;
+    const lift = rise * 0.5 * end ** 4 * (0.5 + slope);
+    const tile = Math.round((x / width + 0.5) * ribs * 2) % 2 === 0 ? 0.045 : 0;
+    vertices.setY(i, vertices.getY(i) + pitch + lift + tile);
+  }
+  roof.computeVertexNormals();
+  return part(roof, '#34465e', { at: [0, eave, 0] });
+}
+
 export function house(): PropModel {
   return {
     body: merge([
       part(box(1, 1, 1), '#5b4636', { at: [0, 0.15, 0], scale: [3.6, 0.3, 3.0] }),
       part(box(1, 1, 1), '#f1e6d2', { at: [0, 1.3, 0], scale: [3.0, 2.0, 2.4] }),
       part(box(1, 1, 1), '#6b3a2a', { at: [0, 1.3, 0], scale: [3.08, 0.16, 2.48] }),
-      part(new ConeGeometry(1, 1, 4), '#34465e', { at: [0, 3.0, 0], rot: [0, Math.PI / 4, 0], scale: [3.2, 1.5, 2.7] }),
+      tiledRoof(4.3, 3.65, 1.15, 2.41),
       part(box(1, 1, 1), '#2b3346', { at: [0, 2.32, 0], scale: [4.2, 0.18, 3.6] }),
       part(box(1, 1, 1), '#3b2a22', { at: [0, 0.95, 1.21], scale: [0.7, 1.3, 0.05] }),
     ]),
@@ -83,7 +99,8 @@ export function arch(width: number): PropModel {
   return {
     body: merge([
       part(cyl(0.28, 0.32, 6.2, 10), '#b8342c', { at: [-x, 3.1, 0] }), part(cyl(0.28, 0.32, 6.2, 10), '#b8342c', { at: [x, 3.1, 0] }),
-      part(box(1, 1, 1), '#2a2f45', { at: [0, 6.4, 0], scale: [width + 3.2, 0.42, 0.7] }),
+      tiledRoof(width + 3.2, 2.45, 1.05, 6.42),
+      part(box(width + 1.8, 0.3, 0.65), '#356259', { at: [0, 6.32, 0] }),
       part(box(1, 1, 1), '#b8342c', { at: [0, 5.5, 0], scale: [width + 1.6, 0.26, 0.4] }),
       part(box(1, 1, 1), '#f2e4c4', { at: [0, 5.95, 0.05], scale: [2.2, 0.75, 0.3] }),
     ]),
