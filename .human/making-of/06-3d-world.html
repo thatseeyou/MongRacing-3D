@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>06. 3D 세계 — 夢 Racing 3D 제작기</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-tone="bamboo">
+
+<nav class="site-nav" aria-label="챕터">
+  <a class="brand" href="index.html">夢 Racing <span>3D</span> <small>제작기</small></a>
+  <ol>
+    <li><a href="01-planning.html">01 기획</a></li>
+    <li><a href="02-architecture.html">02 구조</a></li>
+    <li><a href="03-shared-contract.html">03 공유 계약</a></li>
+    <li><a href="04-server.html">04 서버</a></li>
+    <li><a href="05-netcode.html">05 넷코드</a></li>
+    <li><a href="06-3d-world.html" aria-current="page">06 3D 세계</a></li>
+    <li><a href="07-racers-fx.html">07 레이서·효과</a></li>
+    <li><a href="08-ui-audio.html">08 UI·소리</a></li>
+    <li><a href="09-test-build.html">09 테스트·빌드</a></li>
+    <li><a href="glossary.html">용어집</a></li>
+  </ol>
+</nav>
+
+<main>
+  <header class="chapter-hero">
+    <p class="kicker"><b>06</b> Chapter</p>
+    <h1>3D 세계 — Three.js로 하늘길 그리기</h1>
+    <p class="lead">서버가 아는 것은 “길을 따라 몇 m, 가운데서 옆으로 몇 m”라는 평평한 두 숫자뿐입니다. 이 장에서는 그 두 숫자를 구름바다 위에 떠 있는 도로, 노을 지는 하늘, 꽃나무가 늘어선 섬으로 바꾸는 렌더 계층(<code>apps/web/src/render/</code>)을 처음부터 따라갑니다.</p>
+  </header>
+
+  <section class="learn">
+    <span class="label">이 장에서 배울 것</span>
+    <ul>
+      <li>Three.js의 기본 부품 — 장면·카메라·렌더러, 메시 = 지오메트리 + 머티리얼, 조명 — 이 이 코드에서 각각 어디에 있는지</li>
+      <li>렌더 계층이 게임 세션을 모른 채 <code>render/types.ts</code>의 인터페이스만 받도록 만든 이유와, 그 입구인 <code>DreamScene</code></li>
+      <li>코스 좌표 <code>(s, d)</code>를 3D 좌표로 옮기는 <code>CourseSpace</code>, 그리고 x를 뒤집는 이유</li>
+      <li>단면을 길 따라 쓸어 도로를 만드는 “스윕” 기법과 셰이더로 그린 하늘·구름바다·산</li>
+      <li>구간 id 하나가 팔레트·생태·부유물·고저·이름 다섯 곳의 열쇠가 되는 구조</li>
+      <li>인스턴싱으로 수천 개의 풍경을 싸게 그리고, 코스를 바꿀 때 GPU 자원을 정리하는 법</li>
+    </ul>
+  </section>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="threejs-basics">Three.js 기초: 촬영장 하나 차리기</h2>
+  <p>Three.js로 3D 화면을 그리는 일은 영화 촬영장을 차리는 일과 닮았습니다. <strong>무대(Scene)</strong>에 소품과 배우를 세우고, <strong>카메라(Camera)</strong>를 놓고, <strong>촬영기사(Renderer)</strong>가 카메라에 비친 장면을 한 장의 그림으로 찍어 화면(<code>&lt;canvas&gt;</code>)에 붙입니다. 이걸 1초에 수십 번 반복하면 움직이는 화면이 됩니다.</p>
+  <p>이 프로젝트에서 그 촬영장 기본 세트를 만드는 파일이 <code>stage.ts</code>입니다. 32줄밖에 안 되지만 모든 것의 출발점입니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/stage.ts</figcaption>
+    <pre><code>export class Stage {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(60, 1, 0.1, 4200);
+
+  constructor(host: HTMLElement) {
+    this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
+    const r = this.renderer;
+    r.toneMapping = ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.92;
+    r.outputColorSpace = SRGBColorSpace;
+    r.shadowMap.type = PCFShadowMap;
+    <span class="c">// …</span>
+    host.appendChild(r.domElement);
+  }
+  <span class="c">// …</span>
+  resize(width: number, height: number, pixelRatio: number) {
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+  }</code></pre>
+  </figure>
+
+  <ul>
+    <li><strong><code>Scene</code></strong> — 모든 물체가 매달리는 뿌리 노드입니다. 물체들은 부모·자식 관계로 이어진 나무 모양, 즉 <a class="term" href="glossary.html#scene-graph">장면 그래프</a>를 이룹니다. 부모를 움직이면 자식이 따라 움직입니다.</li>
+    <li><strong><code>PerspectiveCamera(60, 1, 0.1, 4200)</code></strong> — 순서대로 세로 시야각 60°, 가로세로 비율(창 크기가 정해지면 <code>resize</code>에서 고침), 가장 가까이 보이는 거리 0.1 m, 가장 멀리 보이는 거리 4200 m입니다(시야각은 나중에 카메라 리그가 매 프레임 덮어씁니다). 하늘 구의 반지름이 3000이라 4200 안에 넉넉히 들어옵니다.</li>
+    <li><strong><code>WebGLRenderer</code></strong> — GPU에게 그리기를 시키는 촬영기사입니다. <code>antialias: false</code>로 둔 것은, 이 게임이 화면에 바로 그리지 않고 <a class="term" href="glossary.html#post-processing">후처리</a>용 버퍼에 먼저 그리기 때문입니다. 계단 현상 제거는 그 버퍼가 맡습니다(<a href="07-racers-fx.html">07장</a>).</li>
+    <li><strong>톤 매핑(ACES)</strong> — 이 게임은 빛나는 부분에 1.0보다 밝은 색을 일부러 씁니다. 모니터는 0~1밖에 못 보여 주므로, 넘치는 밝기를 영화 필름처럼 부드럽게 눌러 담는 것이 톤 매핑입니다.</li>
+    <li><strong><code>updateProjectionMatrix()</code></strong> — 카메라의 시야각이나 비율을 바꾼 뒤에는 꼭 불러야 합니다. 안 부르면 창 크기를 바꿔도 그림이 찌그러진 채로 남습니다.</li>
+  </ul>
+
+  <h3>메시 = 지오메트리 + 머티리얼</h3>
+  <p>화면에 보이는 물체 하나하나는 대부분 <a class="term" href="glossary.html#mesh">메시</a>(<code>Mesh</code>)입니다. 메시는 두 가지를 합친 것입니다.</p>
+  <ul>
+    <li><a class="term" href="glossary.html#geometry">지오메트리</a> — <strong>모양</strong>. 꼭짓점 좌표와 그 꼭짓점들을 잇는 삼각형 목록입니다. <code>BoxGeometry</code>(상자), <code>SphereGeometry</code>(구), <code>ConeGeometry</code>(원뿔)처럼 만들어진 것도 있고, 도로처럼 직접 꼭짓점을 계산해 만들 수도 있습니다.</li>
+    <li><a class="term" href="glossary.html#material">머티리얼</a> — <strong>겉모습</strong>. 색, 거칠기, 금속성, 빛을 받는지 여부 등입니다. 빛을 계산하는 <code>MeshStandardMaterial</code>, 빛과 상관없이 정해진 색으로 칠하는 <code>MeshBasicMaterial</code>, GPU 프로그램을 직접 짜 넣는 <code>ShaderMaterial</code>이 이 코드에 자주 나옵니다.</li>
+  </ul>
+  <p>공용 머티리얼을 모아 둔 <code>materials.ts</code>를 보면 이 구분이 바로 보입니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/materials.ts</figcaption>
+    <pre><code><span class="c">// Colors above 1.0 are intentional: they push glowing parts past the bloom threshold in the HDR buffer.</span>
+export const hdr = (color: string | Color, power: number) =&gt; (color instanceof Color ? color.clone() : new Color(color)).multiplyScalar(power);
+
+export const sceneryMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
+export const glowMaterial = new MeshBasicMaterial({ vertexColors: true, color: hdr('#ffffff', 2.2) });</code></pre>
+  </figure>
+  <p><code>sceneryMaterial</code>은 집·나무·섬 같은 풍경 전부가 함께 쓰는 단 하나의 머티리얼입니다. 색은 머티리얼이 아니라 꼭짓점마다 붙인 색(<code>vertexColors</code>)에서 가져오므로, 머티리얼 하나로 분홍 꽃잎과 갈색 줄기를 동시에 칠할 수 있습니다. <code>flatShading</code>은 면마다 각지게 음영을 줘서 로우폴리 그림책 느낌을 냅니다. <code>glowMaterial</code>은 창문·등불처럼 “스스로 빛나는” 부분용이고, <code>hdr()</code>로 색을 2.2배 키워 일부러 1.0을 넘깁니다. 이렇게 넘친 밝기가 뒤의 <a class="term" href="glossary.html#bloom">블룸</a> 단계에서 번지는 빛으로 바뀝니다.</p>
+
+  <h3>조명: 하늘빛 하나, 해 하나</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/lights.ts</figcaption>
+    <pre><code>export class Lights {
+  private hemi = new HemisphereLight('#ffffff', '#444466', 1.0);
+  private sun = new DirectionalLight('#ffffff', 2.5);
+
+  constructor(scene: Scene) {
+    const shadow = this.sun.shadow;
+    shadow.mapSize.set(2048, 2048);
+    Object.assign(shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 260 });
+    <span class="c">// …</span>
+  }
+  <span class="c">// …</span>
+  update(palette: Palette, focus: Vector3) {
+    this.sun.target.position.copy(focus);
+    this.sun.position.copy(focus).addScaledVector(SUN_DIRECTION, 120);
+    <span class="c">// …</span>
+  }</code></pre>
+  </figure>
+  <p><code>HemisphereLight</code>는 위에서는 하늘색, 아래에서는 땅색으로 은은히 비추는 “주변광”이고, <code>DirectionalLight</code>는 한 방향에서 평행하게 내리쬐는 햇빛입니다. 그림자는 해가 자기 자리에서 장면을 한 번 더 찍어 “어디가 가려졌나”를 기록하는 방식이라, 그 찍는 범위(그림자 카메라)를 가로세로 68 m로 좁게 잡았습니다. 대신 <code>update</code>에서 해와 그 목표점을 매 프레임 <strong>카메라가 바라보는 지점</strong>으로 옮깁니다. 코스 전체(최대 2 km)를 한 장의 그림자 지도로 덮으면 해상도가 모자라 그림자가 뭉개지지만, 플레이어 주변만 따라다니면 2048×2048 지도로도 선명합니다.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="dream-scene">DreamScene: 렌더 계층의 정문</h2>
+  <p>렌더 계층 안에는 파일이 40개 가까이 있지만, 바깥(게임 루프)에서 보이는 것은 <code>DreamScene</code> 클래스 하나뿐입니다. 복잡한 내부를 단순한 창구 뒤에 숨기는 이런 구조를 <a class="term" href="glossary.html#facade">파사드</a>라고 합니다. 호텔 프런트처럼 손님은 프런트에만 말하면 되고, 청소·주방·세탁 담당이 누구인지 몰라도 됩니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/dream-scene.ts</figcaption>
+    <pre><code>  constructor(host: HTMLElement, low: boolean, courseId: CourseId) {
+    this.space = createCourseSpace(getCourse(courseId));
+    this.stage = new Stage(host);
+    this.post = new PostFx(this.stage.renderer, this.stage.scene, this.stage.camera);
+    this.world = new World(this.stage.scene, low, this.space);
+    this.effects = new Effects(low);
+    this.hazards = new Hazards(this.effects.glow);
+    this.stage.scene.add(this.racers.group, this.racers.trails, this.hazards.group, this.effects.group);
+    this.setQuality(low);
+  }
+  <span class="c">// …</span>
+  frame(f: VisualFrame, dt: number) {
+    this.time += dt;
+    this.selfId = f.racers.find(r =&gt; r.self)?.id ?? '';
+    this.racers.sync(this.space, f.racers, dt, this.time);
+    const v = f.focusId ? f.racers.find(r =&gt; r.id === f.focusId) : undefined;
+    const focus: Focus | null = v ? { s: v.s, d: v.d, speed: v.vS / BALANCE.movement.baseSpeedMps } : null;
+    const camera = this.stage.camera;
+    this.rig.update(this.space, camera, f.mode, focus, f.countdown, dt, this.time);
+    this.world.update(this.rig.courseS, this.rig.focusPoint, camera.position, this.time, dt, f.consumedGates);
+    this.hazards.update(this.space, f.inks, f.wisps, f.tick, dt, this.time, id =&gt; this.racers.positionOf(id));
+    for (const racer of f.racers) if (this.racers.rearOf(racer.id, this.rear)) this.effects.racer(racer, this.rear);
+    this.celebrate(f.mode === 'finish', dt);
+    this.effects.update(dt);
+    this.render(f.mode === 'chase' &amp;&amp; focus ? focus.speed : 1, dt);
+  }</code></pre>
+  </figure>
+  <p><code>frame()</code>은 게임 루프가 화면을 새로 그릴 때마다(<a class="term" href="glossary.html#request-animation-frame">requestAnimationFrame</a>) 한 번 부르는 함수입니다. 순서에 의미가 있습니다. 먼저 레이서를 제자리에 놓고 → 그 위치를 보고 카메라를 옮기고 → 카메라가 있는 곳 기준으로 하늘·<a class="term" href="glossary.html#fog">안개</a>·조명 색을 정하고 → 위험물과 효과를 갱신한 뒤 → 마지막에 한 번 찍습니다. 두 번째 인자 <code>dt</code>는 지난 프레임에서 흐른 초, 즉 <a class="term" href="glossary.html#delta-time">델타 타임</a>입니다. 모든 애니메이션이 이 값에 비례해 움직이므로 60 Hz 모니터든 144 Hz 모니터든 같은 속도로 보입니다.</p>
+
+  <h3>렌더 계층이 받는 것은 오직 <code>types.ts</code></h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/types.ts</figcaption>
+    <pre><code>export type RacerVisual = {
+  id: string; number: number; name: string; vehicle: VehicleId;
+  s: number; d: number; vD: number; vS: number;
+  self: boolean; hidden: boolean;
+  wind: boolean; cloud: boolean; shield: boolean; slow: boolean; protect: boolean; targeted: boolean;
+  air: number; draft: boolean;
+};
+
+export type CameraMode = 'attract' | 'grid' | 'countdown' | 'chase' | 'finish';
+
+export type VisualFrame = {
+  mode: CameraMode;
+  focusId: string | null;
+  racers: RacerVisual[];
+  countdown: number;
+  tick: number;
+  inks: InkView[];
+  wisps: WispView[];
+  consumedGates: ReadonlySet&lt;string&gt;;
+};</code></pre>
+  </figure>
+  <p>여기에는 WebSocket도, 서버 <a class="term" href="glossary.html#snapshot">스냅샷</a>의 원래 모양도, “방장”이나 “대기실” 같은 개념도 없습니다. “누가 코스의 어디에 있고, 어떤 효과가 켜져 있나”만 있습니다. 세션 데이터를 이 모양으로 바꿔 주는 일은 렌더 계층 바깥의 <code>game/visuals.ts</code>가 맡습니다(<a href="07-racers-fx.html">07장</a>의 어댑터 절).</p>
+
+  <figure class="diagram">
+    <div class="flow">
+      <div class="node">서버 스냅샷<small>WebSocket</small></div>
+      <div class="arrow">→</div>
+      <div class="node">세션<small>net/session.ts</small></div>
+      <div class="arrow">→</div>
+      <div class="node">예측·보간<small>game/frame.ts</small></div>
+      <div class="arrow">→</div>
+      <div class="node">어댑터<small>game/visuals.ts</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><strong>DreamScene</strong><small>render/dream-scene.ts</small></div>
+    </div>
+    <figcaption>표시 흐름. 앞의 세 칸은 <a href="05-netcode.html">05장</a>에서 다뤘다. 렌더 계층은 마지막 칸부터 시작하며 <code>VisualFrame</code>만 받는다.</figcaption>
+  </figure>
+
+  <div class="callout why"><span class="label">왜 이렇게 했나</span><p>코드 사이의 <a class="term" href="glossary.html#coupling">결합</a>을 줄이기 위해서입니다. 렌더 계층이 세션을 직접 읽으면, 서버 메시지 필드 이름 하나만 바뀌어도 레이서·카메라·효과 파일 여러 곳을 고쳐야 합니다. 지금은 <code>visuals.ts</code> 한 곳만 고치면 됩니다. 반대로 그래픽을 통째로 갈아엎어도 네트워크 코드는 손대지 않습니다. 또 렌더 계층은 서버 없이도 가짜 <code>VisualFrame</code>만 넣으면 돌아가므로, 홈 화면 배경처럼 방이 없을 때도 같은 장면을 재사용할 수 있습니다.</p></div>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 760 300" width="760" role="img" aria-label="DreamScene이 만드는 장면 그래프: Scene 아래에 World가 넣은 하늘·구름바다·조명·CourseSet·부유물과 DreamScene이 넣은 레이서·트레일·위험물·효과가 있고, CourseSet 아래에 산·도로·랜드마크·게이트·장애물·풍경이 있다">
+      <rect x="320" y="12" width="120" height="34" rx="9" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+      <text x="380" y="34" text-anchor="middle" fill="currentColor" font-size="14" font-weight="700">Scene</text>
+      <g stroke="var(--rule)" stroke-width="1.5" fill="none">
+        <path d="M380 46 V70 M50 70 H710 M50 70 V92 M135 70 V92 M220 70 V92 M305 70 V92 M390 70 V92 M490 70 V92 M565 70 V92 M640 70 V92 M710 70 V92"/>
+        <path d="M305 126 V160 M60 160 H560 M60 160 V182 M160 160 V182 M260 160 V182 M360 160 V182 M460 160 V182 M560 160 V182"/>
+      </g>
+      <g font-size="11" fill="currentColor" text-anchor="middle">
+        <rect x="14" y="92" width="72" height="34" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="50" y="113">하늘 구</text>
+        <rect x="99" y="92" width="72" height="34" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="135" y="113">구름바다</text>
+        <rect x="184" y="92" width="72" height="34" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="220" y="113">빛 2개</text>
+        <rect x="262" y="92" width="86" height="34" rx="7" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/><text x="305" y="113" font-weight="700">CourseSet</text>
+        <rect x="354" y="92" width="72" height="34" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="390" y="113">부유물</text>
+        <rect x="452" y="92" width="76" height="34" rx="7" fill="var(--paper)" stroke="currentColor" stroke-dasharray="4 3"/><text x="490" y="113">레이서</text>
+        <rect x="531" y="92" width="68" height="34" rx="7" fill="var(--paper)" stroke="currentColor" stroke-dasharray="4 3"/><text x="565" y="113">트레일</text>
+        <rect x="606" y="92" width="68" height="34" rx="7" fill="var(--paper)" stroke="currentColor" stroke-dasharray="4 3"/><text x="640" y="113">위험물</text>
+        <rect x="680" y="92" width="62" height="34" rx="7" fill="var(--paper)" stroke="currentColor" stroke-dasharray="4 3"/><text x="711" y="113">효과</text>
+        <rect x="20" y="182" width="80" height="32" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="60" y="202">산(인스턴스)</text>
+        <rect x="120" y="182" width="80" height="32" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="160" y="202">도로·레일</text>
+        <rect x="220" y="182" width="80" height="32" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="260" y="202">랜드마크</text>
+        <rect x="320" y="182" width="80" height="32" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="360" y="202">게이트</text>
+        <rect x="420" y="182" width="80" height="32" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="460" y="202">장애물</text>
+        <rect x="520" y="182" width="80" height="32" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="560" y="202">풍경</text>
+      </g>
+      <text x="200" y="250" text-anchor="middle" fill="currentColor" font-size="12">실선 테두리: World가 넣음 (world/world.ts)</text>
+      <text x="200" y="268" text-anchor="middle" fill="currentColor" font-size="12" opacity=".75">CourseSet: 코스가 바뀌면 통째로 교체되는 묶음</text>
+      <text x="600" y="250" text-anchor="middle" fill="currentColor" font-size="12">점선 테두리: DreamScene이 직접 넣음</text>
+      <text x="600" y="268" text-anchor="middle" fill="currentColor" font-size="12" opacity=".75">07장에서 다룸</text>
+    </svg>
+    <figcaption>장면 그래프의 윗부분. 코스 모양에 따라 달라지는 것만 <code>CourseSet</code> 아래로 모았다.</figcaption>
+  </figure>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="course-space">CourseSpace: (s, d)를 3D 좌표로</h2>
+  <p>서버와 공유 패키지는 코스 위의 위치를 <a class="term" href="glossary.html#sd-coordinates">(s, d) 좌표</a>로 다룹니다. <code>s</code>는 출발선에서 길을 따라 잰 거리(m), <code>d</code>는 길 가운데에서 옆으로 벗어난 거리(m)입니다. 기차 승차권의 “몇 번째 칸, 몇 번 좌석”과 비슷합니다. 길이 아무리 구불거려도 두 숫자로 위치가 정해지므로, 충돌·순위 판정이 단순해집니다.</p>
+  <p>화면에 그리려면 이 두 숫자를 실제 공간의 (x, y, z)로 바꿔야 합니다. 공유 패키지의 코스 샘플러가 먼저 평면 위치(x, z)를 계산합니다. 길의 방향(heading)을 따라 중심선을 적분해 두고, 거기서 옆으로 <code>d</code>만큼 비켜섭니다.</p>
+
+  <figure class="code">
+    <figcaption>packages/shared/src/course.ts</figcaption>
+    <pre><code>    worldAt(s, d) {
+      const center = centerAt(s);
+      const heading = headingAt(s);
+      return { x: center.x + d * Math.cos(heading), z: center.z - d * Math.sin(heading) };
+    },</code></pre>
+  </figure>
+
+  <p>렌더 계층은 이걸 그대로 쓰지 않고, 코스 하나에 대한 모든 배치 함수를 <code>createCourseSpace</code>로 묶어 둡니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/space.ts</figcaption>
+    <pre><code><span class="c">// All (s,d)→3D placement for one course; render modules receive this instead of reading a global course.</span>
+export function createCourseSpace(course: Course) {
+  const { road } = course, length = road.lengthM;
+  const clampS = (s: number) =&gt; Math.min(length, Math.max(0, s));
+  const elevationAt = createElevation(course.config.sections);
+  const widthAt = (s: number) =&gt; road.widthAt(clampS(s));
+  const yawAt = (s: number) =&gt; -road.headingAt(clampS(s));
+  const pitchAt = (s: number) =&gt; Math.atan2(elevationAt(s + 1.5) - elevationAt(s - 1.5), 3);
+
+  <span class="c">// Shared x is mirrored so that +d (server "right") renders on the viewer's right in three.js.</span>
+  function coursePoint(s: number, d: number, lift = 0, out = new Vector3()): Vector3 {
+    const clamped = clampS(s), extra = s - clamped;
+    const base = road.worldAt(clamped, d), heading = road.headingAt(clamped);
+    return out.set(-(base.x + Math.sin(heading) * extra), elevationAt(s) + lift, base.z + Math.cos(heading) * extra);
+  }
+  <span class="c">// …</span>
+  function placeOnCourse(object: Object3D, s: number, d: number, lift = 0, roll = 0) {
+    coursePoint(s, d, lift, object.position);
+    object.rotation.set(-pitchAt(s), yawAt(s), roll, 'YXZ');
+  }
+  <span class="c">// …</span>
+  return { course, length, elevationAt, widthAt, yawAt, pitchAt, coursePoint, nearRoad, placeOnCourse, lateralAxis };
+}</code></pre>
+  </figure>
+
+  <p>함수마다 하는 일을 짚어 봅시다.</p>
+  <ul>
+    <li><strong><code>coursePoint(s, d, lift)</code></strong> — 가장 많이 불리는 함수입니다. 평면 위치는 <code>worldAt</code>에서, 높이(y)는 <code>elevationAt(s) + lift</code>에서 가져옵니다. <code>lift</code>는 “길 표면보다 얼마나 위(음수면 아래)”입니다.</li>
+    <li><strong>코스 밖으로 나간 s</strong> — 출발선 뒤(<code>s &lt; 0</code>)나 결승선 너머(<code>s &gt; length</code>)도 그려야 합니다. 출발 아치와 결승 뒤 180 m 도로가 그렇습니다. 그래서 <code>s</code>를 코스 안으로 잘라 낸 다음(<code>clamped</code>), 잘린 만큼(<code>extra</code>)을 끝점의 방향으로 곧게 연장합니다.</li>
+    <li><strong><code>placeOnCourse(object, s, d)</code></strong> — 물체를 그 자리에 놓고, 길 방향(yaw)으로 돌리고, 오르막·내리막(pitch)만큼 기울입니다. 회전 순서 <code>'YXZ'</code>는 “먼저 길 방향으로 몸을 돌리고, 그다음 앞뒤로 기울고, 마지막에 좌우로 갸웃”하는 순서라 사람이 생각하는 방식과 같습니다.</li>
+    <li><strong><code>nearRoad(point, clearance)</code></strong> — 4 m 간격으로 미리 찍어 둔 도로 중심점 중 하나라도 가까우면 참입니다. 구불구불한 코스는 다른 구간이 바로 옆으로 접혀 올 수 있어서, “이 구간 기준으로 옆 30 m”에 놓은 나무가 다른 구간의 도로 한가운데에 박힐 수 있습니다. 풍경을 놓기 전에 이걸로 걸러 냅니다.</li>
+  </ul>
+
+  <h3>왜 x를 뒤집나</h3>
+  <p><code>coursePoint</code>의 <code>out.set(-( … ), …)</code>에 붙은 마이너스 하나가 이 파일에서 가장 중요한 글자입니다. 공유 수식에서 방향 0°는 +z 쪽으로 달리는 것이고, 그때 <code>+d</code>는 +x 쪽입니다. 그런데 Three.js는 <strong>오른손 좌표계</strong>라서, +z 방향을 바라보는 카메라에게 +x는 <strong>왼쪽</strong>으로 보입니다(오른쪽 벡터 = 앞 × 위 = (0,0,1)×(0,1,0) = (−1,0,0)). 그대로 두면 서버에서 “오른쪽으로 2 m”인 차가 화면에서는 왼쪽으로 가고, 오른쪽 화살표를 누르면 차가 왼쪽으로 미끄러지는 끔찍한 조작감이 됩니다. 그래서 x 하나만 뒤집어 거울상으로 만들고, 그에 맞춰 <code>yawAt</code>도 <code>-headingAt</code>으로 부호를 바꿉니다.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 720 300" width="720" role="img" aria-label="왼쪽은 s를 세로축, d를 가로축으로 편 직선 띠 위의 점 P, 오른쪽은 위에서 내려다본 굽은 도로 위의 같은 점 P. +d는 진행 방향 기준 오른쪽에 놓인다">
+      <defs>
+        <marker id="ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <text x="130" y="22" text-anchor="middle" fill="currentColor" font-size="14" font-weight="700">코스 좌표 (s, d)</text>
+      <rect x="80" y="40" width="100" height="220" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+      <line x1="130" y1="40" x2="130" y2="260" stroke="currentColor" stroke-dasharray="5 5" opacity=".5"/>
+      <line x1="40" y1="270" x2="40" y2="50" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah6)"/>
+      <text x="32" y="60" text-anchor="end" fill="currentColor" font-size="13">s</text>
+      <line x1="130" y1="280" x2="200" y2="280" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah6)"/>
+      <text x="208" y="284" fill="currentColor" font-size="13">+d</text>
+      <circle cx="160" cy="120" r="6" fill="var(--accent)"/>
+      <text x="170" y="116" fill="currentColor" font-size="12">P (s=600, d=+3)</text>
+      <line x1="130" y1="120" x2="154" y2="120" stroke="currentColor" stroke-width="1"/>
+      <text x="88" y="250" fill="currentColor" font-size="11" opacity=".7">출발 s=0</text>
+
+      <line x1="270" y1="150" x2="340" y2="150" stroke="var(--accent)" stroke-width="3" marker-end="url(#ah6)"/>
+      <text x="305" y="138" text-anchor="middle" fill="currentColor" font-size="12">coursePoint</text>
+
+      <text x="540" y="22" text-anchor="middle" fill="currentColor" font-size="14" font-weight="700">3D 공간 (위에서 내려다봄)</text>
+      <path d="M420 270 C 420 180, 470 140, 560 120 S 680 70, 690 40" fill="none" stroke="var(--accent)" stroke-width="44" stroke-opacity=".18"/>
+      <path d="M420 270 C 420 180, 470 140, 560 120 S 680 70, 690 40" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="5 5" opacity=".5"/>
+      <circle cx="497" cy="155" r="4" fill="currentColor"/>
+      <line x1="497" y1="155" x2="540" y2="133" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah6)"/>
+      <text x="470" y="128" fill="currentColor" font-size="11">진행 방향</text>
+      <line x1="497" y1="155" x2="512" y2="183" stroke="var(--accent)" stroke-width="1.5"/>
+      <circle cx="514" cy="186" r="6" fill="var(--accent)"/>
+      <text x="526" y="198" fill="currentColor" font-size="12">P — 진행 방향의 오른쪽</text>
+      <text x="420" y="292" fill="currentColor" font-size="11" opacity=".7">높이 y = elevationAt(s) + lift (시각 전용)</text>
+    </svg>
+    <figcaption>같은 점 P를 두 좌표계에서 본 모습. 서버의 “+d = 오른쪽”이 화면에서도 오른쪽이 되도록 공유 x를 반전한다.</figcaption>
+  </figure>
+
+  <h3>고저는 그림에만 있다</h3>
+  <p>구름 위 도로가 평평하기만 하면 심심하므로 다리는 아치처럼 솟고, 구름 정원은 하늘로 올라가고, 호수 길은 살짝 가라앉습니다. 그런데 서버의 물리는 완전히 평평한 (s, d) 평면입니다. 높이는 오직 <code>elevation.ts</code>가 <strong>그림을 위해서만</strong> 만듭니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/elevation.ts</figcaption>
+    <pre><code><span class="c">// Height belongs to the section's scenery theme, so any course gets a matching profile from its section list.</span>
+const LIFT: Record&lt;string, (s: number, a: number, b: number) =&gt; number&gt; = {
+  'flower-bridge': (s, a, b) =&gt; arc(s, a + 50, b - 30) * 6,
+  'maple-pass': (s, a, b) =&gt; arc(s, a + 20, b - 20) * 14,
+  'moonlit-lake': (s, a, b) =&gt; -arc(s, a + 40, b - 40) * 4,
+  'cloud-garden': (s, a, b) =&gt; smoothstep(a, b - 40, s) * 18,
+};
+
+<span class="c">// Physics is flat (s,d); height is visual only so it never changes server judgement.</span>
+export function createElevation(sections: Section[]): (s: number) =&gt; number {
+  const gardens = sections.filter(section =&gt; section.id === 'cloud-garden');
+  return (s: number) =&gt; {
+    const calm = gardens.reduce((k, g) =&gt; k * (1 - smoothstep(g.startS - 20, g.startS + 100, s)), 1);
+    const rolling = (Math.sin(s / 130) * 2.4 + Math.sin(s / 57 + 1.3) * 0.9) * smoothstep(0, 90, s) * calm;
+    return sections.reduce((height, { id, startS, endS }) =&gt; height + (LIFT[id]?.(s, startS, endS) ?? 0), rolling);
+  };
+}</code></pre>
+  </figure>
+  <p>높이는 두 겹입니다. 바닥에 깔린 <code>rolling</code>은 사인파 두 개를 더한 잔잔한 물결이고(출발 90 m 동안은 0에서 서서히 커지고, 구름 정원에 들어서면 잦아듦), 그 위에 구간 id별 모양이 더해집니다. <code>arc</code>는 구간 안쪽에서 0 → 1 → 0으로 부드럽게 솟았다 내려오는 언덕이고, <code>smoothstep</code>(<code>math.ts</code>)은 0에서 1로 S자를 그리며 올라가는 계단입니다. 그래서 단풍 고개는 14 m 언덕, 구름 정원은 끝까지 18 m 올라간 채로 결승선을 맞습니다. 이 규칙이 코스 파일이 아니라 <strong>구간 id</strong>에 붙어 있으므로, 새 코스를 만들 때 구간 목록만 적으면 높이도 알아서 따라옵니다.</p>
+
+  <div class="callout warn"><span class="label">주의</span><p>높이를 판정에 쓰면 안 됩니다. 예컨대 “언덕 꼭대기에서는 공중에 뜬다”를 클라이언트에서 계산하면 서버는 그런 일이 없다고 판단하므로 화면과 결과가 어긋납니다. 이 게임에서 높이에 따라 달라지는 것은 그림뿐이며, 점프조차 서버의 <code>airUntilTick</code>으로 정해집니다. 이것이 <a class="term" href="glossary.html#authoritative-server">권위 서버</a> 구조에서 “보이는 것”과 “정해지는 것”을 나누는 방식입니다.</p></div>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="road-sweep">도로 스윕: 단면을 길 따라 쓸기</h2>
+  <p>구불구불한 도로를 상자 여러 개로 이어 붙이면 이음매가 벌어집니다. 대신 이 코드는 <strong>단면(가로 방향 점 몇 개)을 정해 두고, 그것을 길을 따라 2 m마다 찍어 가며 이어 붙이는</strong> 방식으로 도로를 만듭니다. 케이크 위에 생크림 짤주머니를 쭉 밀고 가는 것과 같습니다. 짤주머니 입구 모양이 단면이고, 지나간 자리가 도로입니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/sweep.ts</figcaption>
+    <pre><code>export type Column = { d: (s: number) =&gt; number; lift: number; u: number };
+
+<span class="c">// Rows run along s, columns across the road; columns must go right→left as seen from above for outward-facing quads.</span>
+export function sweep(space: CourseSpace, columns: Column[], from: number, to: number, step: number, vLength: number, color?: (s: number) =&gt; [number, number, number]): BufferGeometry {
+  const rows = Math.ceil((to - from) / step) + 1, k = columns.length;
+  const positions = new Float32Array(rows * k * 3), uvs = new Float32Array(rows * k * 2);
+  <span class="c">// …</span>
+  for (let r = 0; r &lt; rows; r++) {
+    const s = Math.min(to, from + r * step), rgb = color?.(s);
+    columns.forEach((column, c) =&gt; {
+      const i = r * k + c;
+      space.coursePoint(s, column.d(s), column.lift, p).toArray(positions, i * 3);
+      uvs[i * 2] = column.u; uvs[i * 2 + 1] = s / vLength;
+      if (colors &amp;&amp; rgb) colors.set(rgb, i * 3);
+    });
+  }
+  const index: number[] = [];
+  for (let r = 0; r &lt; rows - 1; r++) for (let c = 0; c &lt; k - 1; c++) {
+    const a = r * k + c, b = a + 1, n = a + k, m = n + 1;
+    index.push(a, n, b, b, n, m);
+  }
+  <span class="c">// …</span>
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}</code></pre>
+  </figure>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 560 260" width="560" role="img" aria-label="스윕 격자: 가로 방향 열 3개와 s 방향 행 4개의 꼭짓점이 있고, 인접한 네 점 a, b, n, m이 삼각형 두 개를 이룬다">
+      <defs>
+        <marker id="ah6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <polygon points="120,150 120,90 220,150" fill="var(--accent)" fill-opacity=".35"/>
+      <polygon points="220,150 120,90 220,90" fill="var(--accent)" fill-opacity=".18"/>
+      <g stroke="currentColor" stroke-width="1" opacity=".55">
+        <line x1="120" y1="30" x2="120" y2="210"/><line x1="220" y1="30" x2="220" y2="210"/><line x1="320" y1="30" x2="320" y2="210"/>
+        <line x1="120" y1="30" x2="320" y2="30"/><line x1="120" y1="90" x2="320" y2="90"/><line x1="120" y1="150" x2="320" y2="150"/><line x1="120" y1="210" x2="320" y2="210"/>
+        <line x1="120" y1="90" x2="220" y2="150"/>
+      </g>
+      <g fill="var(--accent)">
+        <circle cx="120" cy="30" r="4"/><circle cx="220" cy="30" r="4"/><circle cx="320" cy="30" r="4"/>
+        <circle cx="120" cy="90" r="4"/><circle cx="220" cy="90" r="4"/><circle cx="320" cy="90" r="4"/>
+        <circle cx="120" cy="150" r="4"/><circle cx="220" cy="150" r="4"/><circle cx="320" cy="150" r="4"/>
+        <circle cx="120" cy="210" r="4"/><circle cx="220" cy="210" r="4"/><circle cx="320" cy="210" r="4"/>
+      </g>
+      <g fill="currentColor" font-size="13" font-weight="700">
+        <text x="104" y="168">a</text><text x="226" y="168">b</text><text x="104" y="84">n</text><text x="226" y="84">m</text>
+      </g>
+      <line x1="80" y1="220" x2="80" y2="30" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah6b)"/>
+      <text x="72" y="40" text-anchor="end" fill="currentColor" font-size="12">s (행, 2 m 간격)</text>
+      <text x="220" y="238" text-anchor="middle" fill="currentColor" font-size="12">열 = Column (가로 단면의 점)</text>
+      <text x="350" y="100" fill="currentColor" font-size="12">삼각형 ① a → n → b</text>
+      <text x="350" y="122" fill="currentColor" font-size="12">삼각형 ② b → n → m</text>
+      <text x="350" y="156" fill="currentColor" font-size="11" opacity=".75">n = a + k (한 행 위 같은 열)</text>
+      <text x="350" y="176" fill="currentColor" font-size="11" opacity=".75">k = 열 개수</text>
+    </svg>
+    <figcaption>꼭짓점은 “행 × 열” 격자로 쌓이고, 이웃한 네 점이 삼각형 두 개(사각형 한 칸)가 된다.</figcaption>
+  </figure>
+
+  <p>각 열(<code>Column</code>)은 “s에 따라 d가 얼마인가”(도로 폭이 구간마다 달라지므로 함수), “길 표면보다 얼마나 위인가(<code>lift</code>)”, “텍스처 가로 좌표 <code>u</code>”를 가집니다. 텍스처 세로 좌표는 <code>s / vLength</code>라서 텍스처가 길 따라 일정한 간격으로 반복됩니다. 삼각형을 이루는 꼭짓점 순서(<code>a, n, b</code>)는 면의 앞뒤를 정합니다. GPU는 기본적으로 뒷면을 그리지 않으므로, 주석의 말처럼 열을 반드시 “위에서 볼 때 오른쪽 → 왼쪽” 순서로 줘야 도로 윗면이 보입니다.</p>
+
+  <p>이 함수 하나로 도로에 붙은 세 가지를 모두 만듭니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/track.ts</figcaption>
+    <pre><code>function road(space: CourseSpace, half: (offset?: number) =&gt; (s: number) =&gt; number): Mesh {
+  const { map, emissive } = roadTextures();
+  const material = new MeshStandardMaterial({ map, emissiveMap: emissive, emissive: new Color('#ffcf6a'), emissiveIntensity: 1.1, roughness: 0.45, metalness: 0.05 });
+  const columns: Column[] = [{ d: half(), lift: 0, u: 1 }, { d: neg(half()), lift: 0, u: 0 }];
+  const mesh = new Mesh(sweep(space, columns, FROM, space.length + PAST_FINISH, STEP, ROAD_TILE_M), material);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function skirt(space: CourseSpace, half: (offset?: number) =&gt; (s: number) =&gt; number): Mesh {
+  const columns: Column[] = [
+    { d: neg(half()), lift: 0, u: 0 }, { d: neg(half(0.25)), lift: -1.1, u: 0.2 }, { d: neg(half(-1.6)), lift: -3.4, u: 0.4 },
+    { d: half(-1.6), lift: -3.4, u: 0.6 }, { d: half(0.25), lift: -1.1, u: 0.8 }, { d: half(), lift: 0, u: 1 },
+  ];
+  <span class="c">// …</span>
+}</code></pre>
+  </figure>
+  <ul>
+    <li><strong>노면(<code>road</code>)</strong> — 열 2개(오른쪽 끝, 왼쪽 끝)만으로 된 평평한 리본입니다. 16 m(<code>ROAD_TILE_M</code>)마다 텍스처가 한 번 반복됩니다.</li>
+    <li><strong>밑면(<code>skirt</code>)</strong> — 열 6개가 V자로 내려갔다 올라오는 단면입니다. 공중에 뜬 도로를 아래에서 봤을 때 종이처럼 얇아 보이지 않도록 3.4 m 두께의 “배”를 붙입니다.</li>
+    <li><strong>난간(<code>rails</code>)</strong> — 양쪽 가장자리에 작은 ㄷ자 단면을 쓸어 만듭니다. 이때만 <code>sweep</code>의 마지막 인자 <code>color</code>를 넘겨, s마다 그 구간 팔레트의 <code>rail</code> 색을 꼭짓점 색으로 굽습니다. 난간의 <a class="term" href="glossary.html#shader">셰이더</a>(아래 절에서 설명)는 그 색에 <code>fract(vUv.y * 0.12 - uTime * 0.9)</code>로 앞으로 흘러가는 빛 펄스를 더합니다.</li>
+  </ul>
+
+  <h3>그림 파일 없이 만든 노면 텍스처</h3>
+  <p>이 프로젝트에는 이미지 파일이 하나도 없습니다. 노면의 돌바닥 무늬도 실행할 때 <code>&lt;canvas&gt;</code>에 2D로 그려서 텍스처로 씁니다(<code>road-texture.ts</code>). 돌 블록을 엇갈리게 깔고 2500개의 작은 점으로 얼룩을 낸 뒤, 양쪽 가장자리와 가운데 점선에 금색 상감을 그립니다. 같은 상감 모양만 따로 검은 바탕에 그린 두 번째 캔버스는 <code>emissiveMap</code>, 즉 “여기만 스스로 빛나라”는 지도가 되어 밤 구간에서도 차선이 은은히 빛납니다. 이렇게 코드로 그림을 만드는 방식을 <a class="term" href="glossary.html#procedural">절차적 생성</a>이라 하며, 이 게임의 집·나무·탈것도 모두 같은 방식입니다.</p>
+
+  <div class="callout tip"><span class="label">팁</span><p>무늬의 “무작위”는 <code>Math.random()</code>이 아니라 <code>math.ts</code>의 <code>seeded(3)</code>입니다. 씨앗(seed)이 같으면 매번 같은 수열이 나오므로, 새로고침해도 돌 무늬·나무 위치·산 모양이 똑같습니다. 친구와 같은 코스를 달릴 때 서로 다른 풍경을 보는 일도 없습니다.</p></div>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="sky-and-air">하늘·구름바다·산·안개</h2>
+  <p>멀리 있는 배경은 진짜 3D 모델 대신 셰이더, 즉 GPU에서 픽셀 하나하나의 색을 계산하는 작은 프로그램으로 그립니다. 셰이더는 GLSL이라는 C와 비슷한 언어로 쓰며, 이 코드에서는 <code>/* glsl */`…`</code> 문자열로 TypeScript 안에 들어 있습니다.</p>
+
+  <h3>하늘: 카메라를 감싸는 안쪽이 칠해진 공</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/sky.ts</figcaption>
+    <pre><code>  void main() {
+    vec3 d = normalize(vDir); float h = d.y;
+    vec3 col = mix(uHorizon, uTop, smoothstep(-0.02, 0.6, h));
+    col = mix(col, uHorizon * 0.75, smoothstep(0.0, -0.35, h));
+    float sun = max(dot(d, uSunDir), 0.0);
+    col += uSunColor * (pow(sun, 900.0) * 9.0 + pow(sun, 18.0) * 0.45 + pow(sun, 3.0) * 0.12);
+    <span class="c">// … 별(stars)과 오로라(aurora)를 더한다</span>
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+<span class="c">// …</span>
+    this.mesh = new Mesh(new SphereGeometry(3000, 48, 24), material);
+    this.mesh.renderOrder = -10;
+    this.mesh.frustumCulled = false;
+  }
+
+  update(palette: Palette, cameraPosition: Vector3, time: number) {
+    this.mesh.position.copy(cameraPosition);
+    <span class="c">// …</span>
+  }</code></pre>
+  </figure>
+  <p>하늘은 반지름 3000 m짜리 공의 <strong>안쪽 면</strong>(<code>BackSide</code>)입니다. 셰이더는 각 픽셀이 바라보는 방향의 높이 <code>h</code>로 지평선 색과 하늘 꼭대기 색을 섞고, 해 방향과 가까울수록 밝게 더합니다. <code>pow(sun, 900.0)</code>은 아주 좁고 강한 해 원반, <code>pow(sun, 18.0)</code>은 해 주변의 번짐, <code>pow(sun, 3.0)</code>은 넓은 하늘의 따뜻한 기운입니다. 공의 중심을 매 프레임 카메라 위치로 옮기므로, 아무리 달려도 하늘에 다가갈 수 없습니다. 무한히 먼 배경처럼 보이는 비결입니다.</p>
+
+  <h3>구름바다: 카메라를 따라오는 바닥판</h3>
+  <p>높이 y = −42 m에는 7000 m짜리 평면이 깔려 있고, 이것 역시 매 프레임 카메라의 x, z로 옮겨집니다. 평면 자체는 따라오지만 무늬는 <strong>월드 좌표</strong>(<code>vWorld.xz</code>)로 계산하므로 구름은 제자리에 있고 우리가 그 위를 지나가는 것처럼 보입니다. 무늬는 노이즈를 다섯 겹 겹친 <code>fbm</code>(fractal Brownian motion)으로 만든 몽글몽글한 구름입니다.</p>
+
+  <h3>산: 수묵화 같은 원거리 능선</h3>
+  <p><code>mountains.ts</code>는 원뿔 하나를 울퉁불퉁하게 흔든(<code>jitter</code>) 모양을 56번 다른 크기·각도로 코스에서 320 m 이상 떨어진 곳에 세웁니다. 이때 산 56개를 각각의 메시로 만들지 않고 <code>InstancedMesh</code> 하나로 그립니다(<a href="#scenery">아래 풍경 절</a>에서 자세히). 프래그먼트 셰이더는 일반 안개 대신 “카메라에서 250~1700 m 사이로 멀어질수록 연무 색으로 섞기”를 직접 계산합니다. 장면 안개를 그대로 쓰면 먼 산이 완전히 사라지지만, 이 방식은 겹겹의 능선이 연해지면서도 남아 있어 동양화의 원근감이 납니다.</p>
+
+  <h3>안개</h3>
+  <p><code>World</code>는 장면에 <code>FogExp2</code>를 겁니다. 거리에 따라 지수적으로 짙어지는 안개입니다. 안개는 분위기뿐 아니라 실용적인 역할도 합니다. 멀리 있는 물체의 경계를 흐려서 “그리기 범위 끝에서 물체가 툭 사라지는” 현상을 감추고, 대나무숲 구간처럼 짙은 안개(<code>fogDensity: 0.0055</code>)로 공간을 좁고 신비롭게 보이게 합니다. 안개의 색과 농도는 고정값이 아니라 다음 절의 팔레트에서 매 프레임 들어옵니다.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="palette">구간 팔레트: 길을 따라 바뀌는 하늘</h2>
+  <p>청운길을 달리면 새벽 마을의 주황빛 하늘이 분홍 꽃다리로, 청록 안개의 대나무숲으로, 마지막에는 별과 오로라가 뜬 구름 정원으로 바뀝니다. 이 변화는 <code>theme.ts</code>에 구간 id별로 적어 둔 <strong>팔레트</strong>가 만듭니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/theme.ts</figcaption>
+    <pre><code>export type Palette = {
+  skyTop: Color; skyHorizon: Color; fog: Color; sun: Color; hemiSky: Color; hemiGround: Color;
+  rail: Color; mote: Color; cloud: Color; cloudShadow: Color; mountain: Color;
+  fogDensity: number; sunIntensity: number; stars: number; aurora: number;
+};
+<span class="c">// …</span>
+  bamboo: palette({ skyTop: '#174a57', skyHorizon: '#a6e3cc', fog: '#79bba8', sun: '#e6fff2', hemiSky: '#d8fff0', hemiGround: '#2c4a48',
+    rail: '#5dffc2', mote: '#d9ff6b', cloud: '#e6fff6', cloudShadow: '#5e9a90', mountain: '#3f7a74',
+    fogDensity: 0.0055, sunIntensity: 1.6, stars: 0.05, aurora: 0.15 }),
+<span class="c">// …</span>
+export function createTheme(sections: CourseConfig['sections']) {
+  const ordered = sections.map(section =&gt; {
+    const found = SECTIONS[section.id];
+    if (!found) throw new Error(`no palette for section: ${section.id}`);
+    return found;
+  });
+  const boundaries = sections.slice(1).map(section =&gt; section.startS);
+  return {
+    <span class="c">// …</span>
+    paletteAt(s: number, out: Palette): Palette {
+      copyPalette(ordered[0]!, out);
+      boundaries.forEach((boundary, index) =&gt; blendPalette(out, ordered[index + 1]!, smoothstep(boundary - 70, boundary + 70, s)));
+      return out;
+    },
+    sectionAt: (s: number): string =&gt; (sections.find(section =&gt; s &lt; section.endS) ?? sections.at(-1)!).id,
+  };
+}</code></pre>
+  </figure>
+
+  <p><code>paletteAt(s)</code>는 첫 구간의 팔레트에서 출발해, 구간 경계를 하나 지날 때마다 다음 구간 쪽으로 색을 섞습니다. 섞는 비율은 경계 앞 70 m에서 0, 경계 뒤 70 m에서 1이 되는 <code>smoothstep</code>입니다. 그래서 140 m에 걸쳐 하늘·안개·해·난간 색이 서서히 넘어가고, 숫자 값(안개 농도, 별 밝기)도 같은 비율로 보간됩니다. 결과는 새 객체를 만들지 않고 넘겨받은 <code>out</code>에 덮어씁니다. 매 프레임 불리는 함수라 쓰레기 객체를 만들지 않으려는 것입니다.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 760 210" width="760" role="img" aria-label="청운길의 네 구간(그림 마을 0~420, 꽃다리 420~820, 대나무숲 820~1400, 구름 정원 1400~1800)과 각 경계 앞뒤 70 m에서 S자로 넘어가는 혼합 곡선">
+      <g font-size="12" fill="currentColor" text-anchor="middle">
+        <rect x="30" y="40" width="163" height="40" fill="var(--accent)" fill-opacity=".12" stroke="var(--rule)"/><text x="111" y="65">village 그림 마을</text>
+        <rect x="193" y="40" width="156" height="40" fill="var(--accent)" fill-opacity=".28" stroke="var(--rule)"/><text x="271" y="65">flower-bridge 꽃다리</text>
+        <rect x="349" y="40" width="225" height="40" fill="var(--accent)" fill-opacity=".45" stroke="var(--rule)"/><text x="461" y="65">bamboo 대나무숲</text>
+        <rect x="574" y="40" width="156" height="40" fill="var(--accent)" fill-opacity=".65" stroke="var(--rule)"/><text x="652" y="65">cloud-garden 구름 정원</text>
+        <text x="30" y="30">0 m</text><text x="193" y="30">420</text><text x="349" y="30">820</text><text x="574" y="30">1400</text><text x="730" y="30">1800</text>
+      </g>
+      <g fill="var(--accent)" fill-opacity=".12">
+        <rect x="166" y="100" width="54" height="80"/><rect x="322" y="100" width="54" height="80"/><rect x="547" y="100" width="54" height="80"/>
+      </g>
+      <g fill="none" stroke="var(--accent)" stroke-width="2.5">
+        <path d="M30 170 H166 C190 170 196 110 220 110 H322"/>
+        <path d="M30 172 H322 C346 172 352 112 376 112 H547"/>
+        <path d="M30 174 H547 C571 174 577 114 601 114 H730"/>
+      </g>
+      <text x="30" y="198" fill="currentColor" font-size="11" opacity=".75">혼합 비율 0</text>
+      <text x="730" y="106" text-anchor="end" fill="currentColor" font-size="11" opacity=".75">혼합 비율 1</text>
+      <text x="193" y="196" text-anchor="middle" fill="currentColor" font-size="11">±70 m</text>
+      <text x="349" y="196" text-anchor="middle" fill="currentColor" font-size="11">±70 m</text>
+      <text x="574" y="196" text-anchor="middle" fill="currentColor" font-size="11">±70 m</text>
+    </svg>
+    <figcaption>청운길(<code>cloud-road</code>)의 구간과 경계별 혼합 곡선. 색이 칼같이 바뀌지 않고 경계 앞뒤 140 m에 걸쳐 S자로 넘어간다.</figcaption>
+  </figure>
+
+  <p>매 프레임 <code>World.update</code>가 카메라가 보는 코스 위치 <code>s</code>로 팔레트를 하나 뽑아 하늘·구름바다·조명·산·풍경·부유물에 나눠 줍니다. 각 부품은 팔레트만 받을 뿐 “지금 어느 구간인가”는 신경 쓰지 않습니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/world.ts</figcaption>
+    <pre><code>  update(s: number, focus: Vector3, camera: Vector3, time: number, dt: number, consumedGates: ReadonlySet&lt;string&gt;) {
+    const palette = this.course.theme.paletteAt(s, this.palette);
+    this.fog.color.copy(palette.fog);
+    this.fog.density = palette.fogDensity;
+    this.sky.update(palette, camera, time);
+    this.sea.update(palette, camera, time);
+    this.lights.update(palette, focus);
+    this.course.update(palette, camera, time, consumedGates);
+    this.motes.update(dt, time, this.course.theme.sectionAt(s), camera, palette);
+  }</code></pre>
+  </figure>
+
+  <h3 id="section-keys">구간 id는 다섯 곳의 열쇠</h3>
+  <p>코스 설정 파일(<code>docs/config/courses/*.v1.json</code>)의 <code>sections</code>에는 <code>{ "id": "bamboo", "startS": 820, "endS": 1400 }</code>처럼 구간 id와 범위만 있습니다. 그 id가 어떻게 보이는지는 클라이언트의 다섯 군데 표(객체)가 각자 정합니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>파일</th><th>표 이름</th><th>그 id로 정하는 것</th><th>id가 없으면</th></tr></thead>
+      <tbody>
+        <tr><td><code>render/theme.ts</code></td><td><code>SECTIONS</code></td><td>하늘·안개·해·난간·구름·산 색, 안개 농도, 별·오로라</td><td><code>no palette for section</code> 에러로 즉시 멈춤</td></tr>
+        <tr><td><code>render/world/scenery.ts</code></td><td><code>BIOMES</code></td><td>섬 위에 어떤 소품(집·꽃나무·대나무·단풍)을 어떤 비율로 놓을지</td><td>풍경을 만들다 오류</td></tr>
+        <tr><td><code>render/world/motes.ts</code></td><td><code>MOTION</code></td><td>공중 부유물의 움직임(불씨는 오르고, 꽃잎·단풍은 흔들리며 떨어짐)</td><td>매 프레임 갱신에서 오류</td></tr>
+        <tr><td><code>render/elevation.ts</code></td><td><code>LIFT</code></td><td>그 구간의 시각 고저(다리 아치, 고개, 호수, 상승)</td><td>평지로 처리(<code>?? 0</code>)</td></tr>
+        <tr><td><code>app/courses.tsx</code></td><td><code>sectionNames</code></td><td>HUD·코스 선택기에 보이는 한국어 이름</td><td>이름이 비어 보임</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>그래서 새 구간 id를 추가할 때는 이 다섯 곳에 모두 항목을 넣어야 합니다. 서버는 구간 id의 의미를 전혀 모르므로(판정은 <code>s</code>, <code>d</code>, 폭, <a class="term" href="glossary.html#curvature">곡률</a>로만 함), 구간의 “분위기”는 전부 클라이언트의 일입니다. 덧붙여 <code>landmarks.ts</code>는 <code>flower-bridge</code>·<code>moonlit-lake</code> 구간 아래에 연못을, <code>flower-bridge</code> 아래에 붉은 교각을 세우는데, 이것은 특정 id에만 붙는 장식이라 다른 id는 없어도 문제없습니다.</p>
+
+  <div class="callout why"><span class="label">왜 코스 파일에 색을 적지 않았나</span><p>코스 설정은 서버와 클라이언트가 함께 읽는 <a class="term" href="glossary.html#config-file">설정 파일</a>입니다. 여기에 하늘 색 같은 그림 정보를 넣으면 서버가 쓰지도 않는 값이 계약에 섞이고, 그림을 손볼 때마다 공유 스키마를 건드려야 합니다. 구간 id라는 짧은 이름만 공유하고, 그 이름의 “생김새”는 클라이언트가 소유하는 편이 깔끔합니다. 덕분에 코스 세 개가 같은 구간 id를 재사용하면서도(<code>bamboo</code>는 청운길과 죽림 고갯길 모두에 있음) 색·나무·고저가 자동으로 일관됩니다.</p></div>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="scenery">풍경: 절차적 소품과 인스턴싱</h2>
+  <h3>부품을 붙여 모델 하나로</h3>
+  <p>집 한 채는 기단·벽·띠·지붕·처마·문·창문 2개로, 상자와 원뿔 8개짜리입니다. 이걸 메시 8개로 두면 GPU에 “그려라” 명령(드로우 콜)을 8번 보내야 합니다. <code>geometry.ts</code>의 <code>part</code>와 <code>merge</code>는 부품들을 미리 제자리에 옮기고 색을 칠한 뒤 <strong>지오메트리 하나로 합칩니다</strong>.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/geometry.ts</figcaption>
+    <pre><code><span class="c">// Every part is converted to non-indexed with a color attribute so mergeGeometries always sees matching layouts.</span>
+export function part(geometry: BufferGeometry, color: string | Color, place: Place = {}): BufferGeometry {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  const scale = typeof place.scale === 'number' ? [place.scale, place.scale, place.scale] : place.scale ?? [1, 1, 1];
+  matrix.compose(new Vector3(...(place.at ?? [0, 0, 0])), new Quaternion().setFromEuler(new Euler(...(place.rot ?? [0, 0, 0]))), new Vector3(...scale));
+  g.applyMatrix4(matrix);
+  const c = color instanceof Color ? color : new Color(color);
+  const colors = new Float32Array(g.attributes.position!.count * 3);
+  for (let i = 0; i &lt; colors.length; i += 3) { colors[i] = c.r; colors[i + 1] = c.g; colors[i + 2] = c.b; }
+  g.setAttribute('color', new BufferAttribute(colors, 3));
+  return g;
+}</code></pre>
+  </figure>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/props.ts</figcaption>
+    <pre><code>export function lanternPost(): PropModel {
+  return {
+    body: merge([part(cyl(0.07, 0.1, 2.6), '#3b2a22', { at: [0, 1.3, 0] }), part(box(0.8, 0.08, 0.08), '#3b2a22', { at: [0.3, 2.55, 0] })]),
+    glow: merge([part(new SphereGeometry(0.26, 12, 8), '#ff6a3d', { at: [0.62, 2.2, 0], scale: [1, 1.3, 1] })]),
+  };
+}</code></pre>
+  </figure>
+  <p>모델은 <code>body</code>(빛을 받는 부분)와 <code>glow</code>(스스로 빛나는 부분) 두 덩어리로 나뉩니다. 머티리얼이 다르면 합칠 수 없기 때문입니다. 꽃나무·대나무·금빛 나무는 씨앗 번호를 받아 가지와 잎 덩어리 위치를 조금씩 바꾸므로, <code>blossom0</code>·<code>blossom1</code>·<code>blossom2</code>처럼 같은 종류도 세 가지 변종이 생깁니다. 단풍나무는 금빛 나무 함수에 붉은 잎 색만 넘겨 재사용합니다.</p>
+
+  <h3>같은 모델 수백 개는 인스턴싱으로</h3>
+  <p>코스 하나에는 섬·집·나무·등불이 수백~수천 개 놓입니다. 이 많은 물체를 각각 메시로 만들면 드로우 콜이 폭증해 느려집니다. <a class="term" href="glossary.html#instancing">인스턴싱</a>은 “같은 모양을, 이 위치·회전·크기 목록대로 한꺼번에 그려라”라고 GPU에 한 번만 말하는 기법입니다. 도장 하나로 여러 번 찍는 것과 같습니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/scenery.ts</figcaption>
+    <pre><code>const BIOMES: Record&lt;string, [string, number][]&gt; = {
+  village: [['house', 3], ['lantern', 2], ['blossom0', 1]],
+  'flower-bridge': [['blossom0', 2], ['blossom1', 2], ['blossom2', 1], ['lantern', 1]],
+  bamboo: [['bamboo0', 2], ['bamboo1', 2], ['bamboo2', 2], ['lantern', 1]],
+  <span class="c">// …</span>
+};
+<span class="c">// …</span>
+function instanced(geometry: BufferGeometry, material: Material, matrices: Matrix4[], shadows: boolean): InstancedMesh {
+  const mesh = new InstancedMesh(geometry, material, matrices.length);
+  matrices.forEach((m, i) =&gt; mesh.setMatrixAt(i, m));
+  mesh.castShadow = mesh.receiveShadow = shadows;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+export class Scenery {
+  <span class="c">// …</span>
+  constructor(low: boolean, space: CourseSpace, theme: Theme) {
+    const random = seeded(101), placed = new Map&lt;string, Matrix4[]&gt;();
+    const add = (kind: string, m: Matrix4) =&gt; { if (!placed.has(kind)) placed.set(kind, []); placed.get(kind)!.push(m); };
+    populate(space, theme, random, low ? 0.55 : 1, add);
+    roadsideLanterns(space, add);
+    for (const [kind, matrices] of placed) {
+      const model = MODELS[kind]!();
+      this.group.add(instanced(model.body, sceneryMaterial, matrices, !low));
+      if (model.glow) this.group.add(instanced(model.glow, glowMaterial, matrices, false));
+    }
+    this.group.add(...cloudPuffs(space, random, low ? 90 : 180, this.cloudMaterial));
+  }</code></pre>
+  </figure>
+  <p>흐름은 두 단계입니다. 먼저 <code>populate</code>가 코스를 따라 16~34 m 간격으로 양옆에 떠 있는 섬을 놓고, 섬마다 그 위치의 구간 생태(<code>BIOMES</code>)에서 가중치 추첨으로 소품 1~3개를 고릅니다. 이때 실제 메시는 만들지 않고 “종류 → 변환 행렬 목록”만 모읍니다. 다 모은 뒤 종류마다 <code>InstancedMesh</code>를 딱 하나씩 만듭니다. 종류가 열댓 가지이므로 수천 개의 소품이 수십 번의 드로우 콜로 끝납니다. 그림 품질 “낮음”이면 밀도 계수가 0.55로 줄어 간격이 넓어지고, 구름 덩어리도 180개에서 90개로 줄고, 그림자도 끕니다.</p>
+
+  <div class="callout tip"><span class="label">팁</span><p><code>computeBoundingSphere()</code>는 인스턴스 전체를 감싸는 구를 다시 계산합니다. Three.js는 카메라 시야 밖의 물체를 건너뛰는데(frustum culling), 이 구가 원본 모델 크기로 남아 있으면 멀리 흩어진 인스턴스들이 “안 보인다”고 잘못 판단돼 통째로 사라집니다. 반대로 하늘·구름바다·산·부유물처럼 항상 화면에 걸쳐 있는 것은 <code>frustumCulled = false</code>로 검사 자체를 끕니다.</p></div>
+
+  <h3>게이트·장애물·랜드마크</h3>
+  <p>이 셋은 서버가 판정에 쓰는 물건을 “보여 주는” 역할이라 위치를 공유 계약에서 그대로 받습니다.</p>
+  <ul>
+    <li><strong>게이트(<code>gates.ts</code>)</strong> — <code>space.course.gates</code>의 각 게이트마다 붉은 기둥 아치를 세우고, 표식(<code>markers</code>) 자리에 빙글 도는 금빛 두루마리를 띄웁니다. 아치 모델은 도로 폭별로 한 번만 만들어 재사용합니다. 내가 이미 지나간 게이트(<code>consumedGates</code>)는 회색 머티리얼로 바꾸고 후광을 끕니다. 상태가 바뀔 때만 머티리얼을 갈아 끼우도록 <code>gate.consumed</code>와 비교합니다.</li>
+    <li><strong>장애물(<code>obstacles.ts</code>)</strong> — 코스 설정의 <code>obstacles</code> 목록을 읽어 <code>visual</code> 이름(<code>stone-basket</code>, <code>flower-basket</code>, <code>small-cart</code>, <code>bamboo-bundle</code>)에 맞는 모델을 놓고, 서버 판정 반지름(<code>radiusM</code>)에 맞춰 크기를 키우며, 발밑에 깜박이는 주황 경고 링을 둡니다. 모르는 이름이면 즉시 에러를 냅니다.</li>
+    <li><strong>랜드마크(<code>landmarks.ts</code>)</strong> — 출발·결승선의 체크무늬(캔버스로 그림), 출발 아치, 소용돌이 셰이더가 도는 결승 포털, 꽃다리·호수 구간 아래의 연못과 교각입니다. 교각의 높이는 <code>space.elevationAt(s)</code>에서 수면 높이를 빼서 구하므로 다리가 솟은 만큼 기둥도 길어집니다.</li>
+  </ul>
+
+  <h3>부유물: 카메라 주위를 맴도는 상자</h3>
+  <p>공중에 떠다니는 불씨·꽃잎·반딧불이는 <code>motes.ts</code>가 맡습니다. 700개(낮음 260개)의 점을 카메라를 중심으로 한 140 × 52 × 140 m 상자 안에 뿌려 두고, 상자 밖으로 나간 점은 <code>wrap</code>으로 반대편에 다시 넣습니다. 그래서 개수는 그대로인데 끝없이 지나쳐 가는 것처럼 보이고, 그게 속도감을 줍니다. 움직임은 구간 id로 고른 <code>MOTION</code>(오르는 불씨, 흔들리며 떨어지는 단풍, 깜박이는 반딧불이)에서, 색은 팔레트의 <code>mote</code>에서 옵니다. 점 하나하나를 그리는 셰이더는 <a href="07-racers-fx.html">07장</a>의 <a class="term" href="glossary.html#particle">파티클</a>과 같은 것을 씁니다.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="camera-and-lifecycle">카메라 리그와 코스 교체</h2>
+  <h3>카메라를 사람처럼 움직이기</h3>
+  <p>카메라를 레이서 뒤에 딱 붙여 두면 레이서가 흔들릴 때마다 화면 전체가 덜컥거립니다. <code>CameraRig</code>는 실제 촬영 장비의 지지대처럼 <strong>가고 싶은 위치(<code>wantPosition</code>)와 보고 싶은 지점(<code>wantTarget</code>)</strong>을 먼저 정하고, 실제 카메라를 그쪽으로 부드럽게 끌어당깁니다. 이런 구조를 <a class="term" href="glossary.html#camera-rig">카메라 리그</a>라고 합니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/camera-rig.ts</figcaption>
+    <pre><code>  update(space: CourseSpace, camera: PerspectiveCamera, mode: CameraMode, focus: Focus | null, countdown: number, dt: number, time: number) {
+    const sharp = this.desire(space, mode, focus, countdown, time);
+    const blend = this.ready ? 1 - Math.exp(-dt * sharp) : 1;
+    this.position.lerp(this.wantPosition, blend);
+    this.target.lerp(this.wantTarget, blend);
+    this.ready = true;
+    this.shake *= Math.exp(-dt * 5);
+    this.boost *= Math.exp(-dt * 1.5);
+    camera.position.copy(this.position).add(new Vector3(rand(), rand(), rand()).multiplyScalar(this.shake * 0.35));
+    camera.lookAt(this.target);
+    const speed = mode === 'chase' &amp;&amp; focus ? focus.speed : 1;
+    this.fov += (62 + Math.max(0, speed - 1) * 38 + this.boost * 6 - this.fov) * Math.min(1, dt * 3);
+    <span class="c">// …</span>
+  }
+  <span class="c">// …</span>
+  private chase(space: CourseSpace, focus: Focus) {
+    space.coursePoint(focus.s - 6.8, focus.d * 0.75, 2.7, this.wantPosition);
+    space.coursePoint(focus.s + 7, focus.d * 0.85, 1.1, this.wantTarget);
+  }</code></pre>
+  </figure>
+  <ul>
+    <li><strong><code>1 - Math.exp(-dt * sharp)</code></strong> — 남은 거리의 일정 비율씩 따라가는 지수 감쇠입니다. 단순히 <code>lerp(want, 0.1)</code>로 쓰면 프레임이 빠른 모니터에서 더 빨리 따라붙지만, 이 식은 <code>dt</code>를 반영하므로 프레임률과 상관없이 같은 속도로 따라갑니다. <code>sharp</code>가 클수록 빨리 따라붙으며, 주행 중(<code>chase</code>)은 5, 결승 후 선회는 1.2로 느긋합니다.</li>
+    <li><strong>모드별 원하는 자리</strong> — <code>chase</code>는 레이서 6.8 m 뒤·2.7 m 위에서 7 m 앞을 봅니다. 레이서의 <code>d</code>를 0.75배만 따라가므로 차가 옆으로 움직이면 화면 안에서도 조금 움직여 조향이 눈에 보입니다. <code>grid</code>는 출발선 10 m 앞에서 뒤돌아 대기열을 비추고, <code>countdown</code>은 3초에 걸쳐 그 자리에서 추격 자리로 넘어가며, <code>finish</code>는 결승 포털 주위를 천천히 돕니다. 방이 없을 때의 <code>attract</code> 모드는 코스를 혼자 날아가는 홈 화면 배경입니다.</li>
+    <li><strong>속도감</strong> — 기본 속도보다 빠를수록 시야각(fov)을 62°에서 넓힙니다. 화면 가장자리가 늘어나면서 빨라진 느낌이 납니다. <code>shake</code>와 <code>boost</code>는 피격·순풍 같은 이벤트가 걸어 주는 흔들림과 가속감이고, 지수로 빠르게 잦아듭니다(<a href="07-racers-fx.html">07장</a>).</li>
+  </ul>
+
+  <h3>코스를 바꿀 때: 한 묶음만 갈아 끼우기</h3>
+  <p>방장이 대기실에서 코스를 고르면 <code>RoomState.courseId</code>가 바뀌고, 게임 루프는 매 프레임 <code>scene.setCourse(courseOf(session))</code>을 부릅니다. 같은 코스면 첫 줄에서 바로 돌아가므로 매 프레임 불러도 비용이 없습니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/dream-scene.ts</figcaption>
+    <pre><code>  setCourse(courseId: CourseId) {
+    if (courseId === this.space.course.config.courseId) return;
+    this.space = createCourseSpace(getCourse(courseId));
+    this.world.setCourse(this.space);
+    this.hazards.clear();
+    this.rig.cut();
+  }</code></pre>
+  </figure>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/world/course-set.ts</figcaption>
+    <pre><code><span class="c">// Everything whose shape depends on the course, so switching courses swaps one group.</span>
+export class CourseSet {
+  readonly group = new Group();
+  readonly theme: Theme;
+  <span class="c">// …</span>
+  constructor(private space: CourseSpace, low: boolean) {
+    this.theme = createTheme(space.course.config.sections);
+    this.mountains = new Mountains(56, space);
+    this.track = new Track(space, this.theme);
+    this.landmarks = new Landmarks(space);
+    this.gates = new Gates(space);
+    this.obstacles = new Obstacles(space);
+    this.scenery = new Scenery(low, space, this.theme);
+    this.group.add(this.mountains.mesh, this.track.group, this.landmarks.group, this.gates.group, this.obstacles.group, this.scenery.group);
+  }
+  <span class="c">// …</span>
+  dispose() { disposeTree(this.group); }
+}</code></pre>
+  </figure>
+  <p>하늘·구름바다·조명·부유물은 코스와 무관하므로 그대로 두고, 코스 모양에 따라 달라지는 것(산 배치, 도로, 랜드마크, 게이트, 장애물, 풍경)만 <code>CourseSet</code> 한 그룹에 모아 둡니다. 코스가 바뀌면 이 그룹을 장면에서 빼고, 정리하고, 새로 만들어 넣으면 끝입니다. 카메라는 <code>cut()</code>으로 부드럽게 날아가는 대신 새 위치로 바로 점프합니다. 그러지 않으면 옛 코스 좌표에서 새 코스 좌표까지 하늘을 가로질러 활공하는 이상한 장면이 나옵니다.</p>
+
+  <h3>GPU 메모리는 직접 치운다</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/dispose.ts</figcaption>
+    <pre><code><span class="c">// Shared module materials may be disposed here too; three.js re-uploads them on next use.</span>
+export function disposeTree(root: Object3D) {
+  root.traverse(o =&gt; {
+    if (!(o instanceof Mesh || o instanceof Points || o instanceof Sprite)) return;
+    o.geometry.dispose();
+    for (const material of [o.material as Material | Material[]].flat()) {
+      for (const value of Object.values(material)) if (value instanceof Texture) value.dispose();
+      material.dispose();
+    }
+  });
+}</code></pre>
+  </figure>
+  <p>JavaScript 객체는 쓰지 않으면 가비지 컬렉터가 알아서 치우지만, 지오메트리·텍스처가 GPU에 올려 둔 버퍼는 그렇지 않습니다. Three.js 객체를 장면에서 빼기만 하면 GPU 메모리는 그대로 남습니다. 그래서 그룹 아래의 모든 메시·점·스프라이트를 돌며 지오메트리, 머티리얼, 머티리얼에 붙은 텍스처를 명시적으로 <a class="term" href="glossary.html#dispose">dispose</a>합니다. 주석처럼 <code>sceneryMaterial</code> 같은 공용 머티리얼도 이때 함께 정리되지만, Three.js는 다음에 그 머티리얼이 쓰일 때 GPU에 다시 올리므로 새 코스에서도 문제없이 동작합니다.</p>
+
+  <div class="callout warn"><span class="label">주의</span><p>코스를 여러 번 바꿔도 프레임이 점점 느려지지 않는지 확인하는 가장 쉬운 방법은 브라우저 개발자 도구의 메모리 탭이나 <code>renderer.info.memory</code>(지오메트리·텍스처 개수)를 보는 것입니다. 숫자가 바꿀 때마다 계속 늘면 어딘가에서 dispose가 빠진 것입니다.</p></div>
+
+  <section class="practice">
+    <span class="label">직접 해 보기</span>
+    <ol>
+      <li><strong>거울 깨 보기.</strong> <code>apps/web/src/render/space.ts</code>의 <code>coursePoint</code>에서 <code>out.set(-(base.x + …), …)</code> 앞의 마이너스를 지우고 <code>pnpm dev</code>로 연습 주행을 해 보세요. 코스가 좌우 반전되어 그려지고, 오른쪽 키를 눌렀을 때 차가 화면 왼쪽으로 가는지 관찰합니다. (도로·풍경의 방향은 <code>yawAt</code>과도 어긋나니 그것도 살펴보세요.)</li>
+      <li><strong>높은 고개 만들기.</strong> <code>apps/web/src/render/elevation.ts</code>의 <code>'maple-pass'</code> 줄 끝의 <code>* 14</code>를 <code>* 40</code>으로 바꾸고, 대기실에서 <strong>죽림 고갯길</strong>을 골라 달려 보세요. 단풍 고개가 40 m 언덕이 되지만 속도·순위·도착 시간은 그대로인지 확인합니다. 높이가 시각 전용이라는 뜻입니다.</li>
+      <li><strong>칼같은 경계.</strong> <code>apps/web/src/render/theme.ts</code>의 <code>smoothstep(boundary - 70, boundary + 70, s)</code>를 <code>smoothstep(boundary - 1, boundary + 1, s)</code>로 바꿔 청운길을 달려 보세요. 구간 경계에서 하늘과 안개가 한순간에 뒤바뀌는 모습과 원래 140 m 혼합을 비교합니다.</li>
+    </ol>
+    <p>끝나면 <code>git checkout -- apps/web/src/render</code>로 되돌립니다.</p>
+  </section>
+
+  <section class="summary">
+    <span class="label">정리</span>
+    <ul>
+      <li><code>Stage</code>가 장면·카메라·렌더러를, <code>Lights</code>가 주변광과 플레이어를 따라다니는 해를 만든다. 보이는 물체는 대부분 지오메트리 + 머티리얼인 메시다.</li>
+      <li>바깥에서 보이는 것은 파사드 <code>DreamScene</code> 하나이고, 입력은 <code>render/types.ts</code>의 <code>VisualFrame</code>뿐이다. 렌더 계층은 세션·서버 메시지를 모른다.</li>
+      <li><code>CourseSpace.coursePoint</code>가 (s, d)를 3D로 옮기며, Three.js 오른손 좌표계에서 +d가 화면 오른쪽에 오도록 공유 x를 반전한다. 높이는 <code>elevation.ts</code>의 시각 전용 값이다.</li>
+      <li>도로·밑면·난간은 단면을 길 따라 쓸어 만드는 <code>sweep</code> 하나로 만들고, 하늘·구름바다·산은 카메라를 따라다니는 셰이더 메시다.</li>
+      <li>구간 id가 팔레트·생태·부유물·고저·이름 다섯 곳의 키이며, 팔레트는 경계 앞뒤 70 m에 걸쳐 연속 혼합된다.</li>
+      <li>소품은 부품을 합친 절차적 모델이고, 종류별 <code>InstancedMesh</code> 하나로 수천 개를 그린다. 코스 의존 부품은 <code>CourseSet</code>에 모아 코스 교체 시 통째로 dispose·재생성한다.</li>
+    </ul>
+  </section>
+</main>
+
+<nav class="pager" aria-label="이전/다음">
+  <a class="prev" href="05-netcode.html"><small>← 이전</small><span>05 넷코드</span></a>
+  <a class="next" href="07-racers-fx.html"><small>다음 →</small><span>07 레이서·효과</span></a>
+</nav>
+
+</body>
+</html>

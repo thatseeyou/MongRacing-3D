@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>07. 레이서와 효과 — 夢 Racing 3D 제작기</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-tone="aurora">
+
+<nav class="site-nav" aria-label="챕터">
+  <a class="brand" href="index.html">夢 Racing <span>3D</span> <small>제작기</small></a>
+  <ol>
+    <li><a href="01-planning.html">01 기획</a></li>
+    <li><a href="02-architecture.html">02 구조</a></li>
+    <li><a href="03-shared-contract.html">03 공유 계약</a></li>
+    <li><a href="04-server.html">04 서버</a></li>
+    <li><a href="05-netcode.html">05 넷코드</a></li>
+    <li><a href="06-3d-world.html">06 3D 세계</a></li>
+    <li><a href="07-racers-fx.html" aria-current="page">07 레이서·효과</a></li>
+    <li><a href="08-ui-audio.html">08 UI·소리</a></li>
+    <li><a href="09-test-build.html">09 테스트·빌드</a></li>
+    <li><a href="glossary.html">용어집</a></li>
+  </ol>
+</nav>
+
+<main>
+  <header class="chapter-hero">
+    <p class="kicker"><b>07</b> Chapter</p>
+    <h1>레이서와 효과 — 움직이는 것들</h1>
+    <p class="lead"><a href="06-3d-world.html">06장</a>에서 무대(하늘·도로·풍경)를 세웠다면, 이 장은 그 위를 달리는 배우와 특수 효과를 다룹니다. 게임 상태를 그림용 데이터로 바꾸는 어댑터에서 시작해, 코드로 깎은 탈것, 파티클과 셰이더, 화면 전체에 거는 후처리, 그리고 이 모든 것을 가볍게 유지하는 요령까지 따라갑니다.</p>
+  </header>
+
+  <section class="learn">
+    <span class="label">이 장에서 배울 것</span>
+    <ul>
+      <li><code>game/visuals.ts</code> 어댑터가 세션 데이터를 <code>RacerVisual</code>/<code>VisualFrame</code>으로 바꾸는 이유와 방법</li>
+      <li>이미지·모델 파일 없이 기본 도형만으로 6종 탈것과 탑승자를 조립하는 법</li>
+      <li>레이서 액터가 생기고, 매 프레임 갱신되고, 사라질 때 GPU 자원을 돌려주는 수명 관리</li>
+      <li>원형 버퍼 파티클, 재사용 충격파, 리본 트레일, 먹물 웅덩이 셰이더와 도깨비불</li>
+      <li>서버 이벤트가 불꽃·카메라 흔들림·화면 플래시로 바뀌는 경로</li>
+      <li>블룸·속도 블러·색수차·비네트 후처리와, 그림 품질 “낮음”이 실제로 줄이는 것</li>
+    </ul>
+  </section>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="adapter">어댑터: 세션을 그림의 언어로</h2>
+  <p>서버가 보내는 레이서 정보(<code>RacerView</code>)에는 “순풍 효과가 몇 번 <a class="term" href="glossary.html#tick">tick</a>까지 유지되는가(<code>windUntilTick</code>)”, “점프가 몇 tick에 끝나는가(<code>airUntilTick</code>)”처럼 <strong>규칙을 위한 숫자</strong>가 들어 있습니다. 하지만 렌더 계층이 알고 싶은 것은 “지금 순풍이 켜져 있나?”, “점프의 몇 % 지점인가?” 같은 <strong>그림을 위한 답</strong>입니다. 이 사이를 이어 주는 것이 <code>game/visuals.ts</code>의 <a class="term" href="glossary.html#adapter">어댑터</a>입니다. 해외여행용 전원 플러그 어댑터처럼, 양쪽 모양을 바꾸지 않고 가운데에서 맞춰 줍니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/game/visuals.ts</figcaption>
+    <pre><code>const TICK_MS = 1000 / BALANCE.network.simulationHz;
+const calm = { vD: 0, vS: 0, hidden: false, wind: false, cloud: false, shield: false, slow: false, protect: false, targeted: false, air: 0, draft: false };
+const AIR_TICKS = BALANCE.jump.airTicks;
+const airProgress = (p: RacerView, tick: number) =&gt; tick &lt; p.airUntilTick ? Math.min(1, Math.max(0, 1 - (p.airUntilTick - tick) / AIR_TICKS)) : 0;
+
+function fromSnapshot(players: RacerView[], snapshot: Snapshot, selfId: string, smoothTick: number): RacerVisual[] {
+  const tick = snapshot.tick, targeted = new Set(snapshot.wisps.map(w =&gt; w.targetId));
+  return players.map(p =&gt; ({
+    id: p.memberId, number: p.displayNumber, name: p.nickname, vehicle: p.vehicleId, s: p.s, d: p.d, vD: p.vD,
+    vS: p.status === 'ACTIVE' ? p.vS : 0, self: p.memberId === selfId, hidden: p.status === 'DNF',
+    wind: tick &lt; p.windUntilTick, cloud: tick &lt; p.cloudUntilTick, shield: p.shieldCharges &gt; 0 &amp;&amp; tick &lt; p.shieldUntilTick,
+    slow: tick &lt; p.slowUntilTick, protect: tick &lt; p.protectedUntilTick, targeted: targeted.has(p.memberId),
+    air: airProgress(p, smoothTick), draft: p.draftCharge &gt;= 0.3,
+  }));
+}</code></pre>
+  </figure>
+  <p>하나씩 보면 번역 규칙이 단순합니다. “지금 tick이 만료 tick보다 작으면 켜짐”, “도깨비불의 목표 명단에 있으면 <code>targeted</code>”, “완주 실패(DNF)면 숨김”, “슬립스트림 충전이 0.3 이상이면 <code>draft</code>”. <code>air</code>는 0(땅)에서 1(착지 직전)까지의 진행률로 바꿔 둡니다. 이 진행률만 있으면 렌더 쪽은 사인 곡선 한 줄로 점프 포물선을 그릴 수 있습니다.</p>
+  <p>입력으로 받는 <code>players</code>는 서버 <a class="term" href="glossary.html#snapshot">스냅샷</a> 원본이 아니라 <code>game/frame.ts</code>가 다른 레이서는 <a class="term" href="glossary.html#interpolation">보간</a>하고 내 차는 <a class="term" href="glossary.html#client-prediction">예측</a>해 둔 위치입니다(<a href="05-netcode.html">05장</a>). 어댑터는 그 결과에 “그림용 꼬리표”만 붙입니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/game/visuals.ts</figcaption>
+    <pre><code>export function visualFrame(session: Session, hud: Hud &amp; { players: RacerView[] }): VisualFrame {
+  const room = session.getView().room, snapshot = session.snapshot, selfId = session.memberId;
+  const waiting = room?.members.find(m =&gt; m.memberId === selfId)?.seatState === 'waiting';
+  const phase = room?.phase;
+  if (!room || waiting) return idle('attract', []);
+  if (phase === 'LOBBY' || phase === 'LOADING') return idle('grid', fromLobby(room, selfId));
+  if (!snapshot || !hud.players.length) return idle('attract', []);
+  const now = session.clock.now(), estimate = (now - snapshot.startAtMs) / TICK_MS;
+  const tick = Math.min(snapshot.tick + 6, Math.max(snapshot.tick, estimate));
+  return {
+    mode: phase === 'COUNTDOWN' ? 'countdown' : phase === 'RESULTS' ? 'finish' : 'chase',
+    focusId: hud.focusId || selfId,
+    racers: fromSnapshot(hud.players, snapshot, selfId, tick),
+    countdown: Math.max(0, (snapshot.startAtMs - now) / 1000),
+    tick,
+    inks: snapshot.inks, wisps: snapshot.wisps,
+    consumedGates: new Set(snapshot.self?.consumedGateIds ?? []),
+  };
+}</code></pre>
+  </figure>
+  <ul>
+    <li><strong>방 단계 → 카메라 모드</strong> — 방이 없으면 홈 배경(<code>attract</code>), 대기실이면 출발 대기열(<code>grid</code>), 카운트다운·경주·결과는 각각 <code>countdown</code>·<code>chase</code>·<code>finish</code>입니다. 렌더 계층은 “대기실”이 무엇인지 몰라도 카메라 모드만 보고 움직입니다.</li>
+    <li><strong>대기실 레이서</strong> — 스냅샷이 아직 없으므로 <code>fromLobby</code>가 관전 대기(<code>waiting</code>)가 아닌 멤버를 <code>s = 0</code>에 <code>spawnSpacingM</code>(1.4 m) 간격으로 가로로 세워 둡니다. 효과 플래그는 모두 꺼진 <code>calm</code>입니다.</li>
+    <li><strong>부드러운 tick</strong> — 서버 스냅샷은 30 Hz로 오지만 화면은 60 Hz 이상입니다. 스냅샷의 tick만 쓰면 점프 높이가 계단처럼 끊겨 보이므로, <a class="term" href="glossary.html#clock-sync">맞춰 둔 서버 시계</a>로 “지금쯤 몇 tick인가”를 소수점까지 추정합니다. 다만 받은 스냅샷보다 과거로 가지 않고, 6 tick(0.2초) 이상 앞서 나가지도 않도록 잘라 둡니다. 이 값은 점프 진행률, 먹물 웅덩이의 사라짐, 도깨비불 비행에 쓰입니다.</li>
+  </ul>
+
+  <figure class="diagram">
+    <div class="flow">
+      <div class="node">Session<small>방·스냅샷·시계</small></div>
+      <div class="arrow">+</div>
+      <div class="node">Hud.players<small>예측·보간된 위치</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><strong>visualFrame()</strong><small>game/visuals.ts</small></div>
+      <div class="arrow">→</div>
+      <div class="node">VisualFrame<small>render/types.ts</small></div>
+      <div class="arrow">→</div>
+      <div class="node">DreamScene.frame<small>매 프레임</small></div>
+    </div>
+    <figcaption>어댑터는 게임 쪽(<code>game/</code>)에 있다. 렌더 계층은 오른쪽 두 칸만 안다.</figcaption>
+  </figure>
+
+  <div class="callout why"><span class="label">왜 어댑터가 필요한가</span><p>렌더 코드가 <code>tick &lt; p.windUntilTick</code>을 직접 계산하면 레이서 액터, 오라, 효과 파일이 모두 서버 필드 이름과 tick 단위를 알아야 합니다. 서버 규칙이 “순풍 지속 시간을 tick 대신 ms로” 바뀌면 그 파일들을 다 찾아 고쳐야 하지요. 어댑터를 두면 번역 규칙이 한 파일 51줄에 모이고, 렌더 계층은 <code>wind: boolean</code>이라는 의미만 받습니다. 덤으로 렌더 쪽 코드가 짧아지고, 가짜 <code>VisualFrame</code>으로 장면을 시험하기도 쉬워집니다.</p></div>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="vehicles">코드로 깎은 탈것: 절차적 모델</h2>
+  <p>이 게임의 자동차·마차·자전거·오토바이·말·킥보드는 3D 모델 파일이 아니라 <strong>상자·원기둥·구·캡슐을 코드로 쌓아서</strong> 만듭니다. 이런 <a class="term" href="glossary.html#procedural">절차적</a> 방식은 파일을 내려받을 필요가 없어 로딩이 즉시 끝나고, 색이나 비율을 숫자 하나로 바꿀 수 있으며, 8명의 색을 따로 칠하기도 쉽습니다.</p>
+
+  <h3>공용 재료와 페인트</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/racers/rig-parts.ts</figcaption>
+    <pre><code>export const RACER_COLORS = ['#ff5a5f', '#3d8bff', '#ffc531', '#b26bff', '#2fd4a7', '#ff8a3d', '#ff5fb0', '#9aa7b8'];
+
+export const common = {
+  tire: new MeshStandardMaterial({ color: '#1f1b26', roughness: 0.85 }),
+  metal: new MeshStandardMaterial({ color: '#d4d6e2', metalness: 0.9, roughness: 0.22 }),
+  <span class="c">// …</span>
+  glass: new MeshStandardMaterial({ color: '#8fd3ff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4 }),
+  headlight: new MeshBasicMaterial({ color: hdr('#fff3c4', 4) }),
+  taillight: new MeshBasicMaterial({ color: hdr('#ff3355', 3) }),
+};
+
+export type Paint = { body: Material; neon: Material };
+export const paint = (color: string): Paint =&gt; ({
+  body: new MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.15, clearcoat: 0.9, clearcoatRoughness: 0.12 }),
+  neon: new MeshBasicMaterial({ color: hdr(color, 2.6) }),
+});</code></pre>
+  </figure>
+  <p>재료는 두 부류입니다. 타이어·금속·나무·피부·유리·전조등처럼 <strong>모든 레이서가 똑같이 쓰는</strong> <code>common</code>은 모듈이 로드될 때 한 번만 만들어 공유합니다. 반면 <strong>레이서마다 색이 다른</strong> 차체와 네온은 <code>paint(color)</code>로 그때그때 만듭니다. 차체는 자동차 도장처럼 반짝이는 코팅층(<code>clearcoat</code>)이 있는 <code>MeshPhysicalMaterial</code>이고, 네온은 색을 2.6배 키운 HDR 색이라 <a class="term" href="glossary.html#post-processing">후처리</a>에서 빛이 번집니다. 레이서 색은 <code>RACER_COLORS[(number - 1) % 8]</code>, 즉 대기실 번호로 정해집니다.</p>
+
+  <h3>조립 도우미와 탈것 빌더</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/racers/vehicle-models.ts</figcaption>
+    <pre><code>export type VehicleRig = { root: Group; wheels: Wheel[]; legs: Object3D[]; paint: Paint };
+type Builder = (root: Group, p: Paint) =&gt; Pick&lt;VehicleRig, 'wheels' | 'legs'&gt;;
+<span class="c">// …</span>
+const car: Builder = (root, p) =&gt; {
+  mesh(box(1.15, 0.42, 2.0), p.body, root, [0, 0.44, 0]);
+  mesh(box(0.98, 0.44, 1.0), common.glass, root, [0, 0.86, -0.15]);
+  mesh(box(1.04, 0.08, 1.06), p.body, root, [0, 1.1, -0.15]);
+  <span class="c">// …</span>
+  rider(p, root, [0, 0.5, -0.1], 0.05);
+  return { wheels: [[0.6, 0.65], [-0.6, 0.65], [0.6, -0.65], [-0.6, -0.65]].map(([x, z]) =&gt; wheel(root, [x!, 0.24, z!], 0.24, 'disc')), legs: [] };
+};
+<span class="c">// …</span>
+const BUILDERS: Record&lt;VehicleId, Builder&gt; = { car, carriage, bicycle, motorcycle, horse, scooter };
+
+export function buildVehicle(kind: VehicleId, color: string): VehicleRig {
+  const root = new Group(), p = paint(color);
+  return { root, paint: p, ...BUILDERS[kind](root, p) };
+}</code></pre>
+  </figure>
+  <p>각 탈것은 같은 모양의 함수(<code>Builder</code>)입니다. 빈 그룹 <code>root</code>에 부품을 붙이고, 나중에 움직여야 할 부분 — 굴러가는 <strong>바퀴</strong>와 달리는 <strong>다리</strong> — 만 따로 돌려줍니다. 부품을 붙이는 도우미는 <code>rig-parts.ts</code>에 있습니다.</p>
+  <ul>
+    <li><code>mesh(geometry, material, parent, at, rot, scale)</code> — <a class="term" href="glossary.html#mesh">메시</a>를 만들어 위치·회전을 주고 부모에 붙이며, 그림자를 드리우게 합니다.</li>
+    <li><code>rod(from, to, radius, …)</code> — 두 점 사이를 잇는 막대. 자전거 프레임처럼 비스듬한 관을 좌표 두 개로 만들 수 있습니다.</li>
+    <li><code>wheel(parent, at, radius, kind)</code> — 빈 그룹(<code>pivot</code>)을 축으로 두고 그 아래에 타이어와 휠을 붙입니다. 나중에 <code>pivot</code>만 돌리면 바퀴가 굴러갑니다.</li>
+    <li><code>rider(p, parent, at, lean, standing)</code> — 몸통·머리·머리카락·눈·팔·다리를 캡슐과 구로 만든 탑승자. <code>lean</code>으로 앞으로 숙인 정도를, <code>standing</code>으로 킥보드처럼 서서 타는지를 정합니다. 가슴의 작은 네온 캡슐이 레이서 색으로 빛납니다.</li>
+  </ul>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 700 220" width="700" role="img" aria-label="자동차 탈것의 계층: root 그룹 아래에 차체·유리·지붕 메시, 탑승자 그룹, 바퀴 pivot 4개가 있고 각 pivot 아래에 타이어와 휠 메시가 있다">
+      <g stroke="var(--rule)" stroke-width="1.5" fill="none">
+        <path d="M350 48 V70 M80 70 H620 M80 70 V90 M220 70 V90 M350 70 V90 M490 70 V90 M620 70 V90"/>
+        <path d="M490 124 V146 M440 146 H540 M440 146 V164 M540 146 V164"/>
+      </g>
+      <g font-size="12" fill="currentColor" text-anchor="middle">
+        <rect x="290" y="14" width="120" height="34" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/><text x="350" y="36" font-weight="700">root (Group)</text>
+        <rect x="20" y="90" width="120" height="34" rx="8" fill="var(--paper)" stroke="var(--accent)"/><text x="80" y="111">차체 p.body</text>
+        <rect x="160" y="90" width="120" height="34" rx="8" fill="var(--paper)" stroke="var(--accent)"/><text x="220" y="111">유리 common.glass</text>
+        <rect x="290" y="90" width="120" height="34" rx="8" fill="var(--paper)" stroke="var(--accent)"/><text x="350" y="111">rider 그룹</text>
+        <rect x="430" y="90" width="120" height="34" rx="8" fill="var(--paper)" stroke="var(--accent)" stroke-width="2"/><text x="490" y="111" font-weight="700">wheel pivot ×4</text>
+        <rect x="560" y="90" width="120" height="34" rx="8" fill="var(--paper)" stroke="var(--accent)"/><text x="620" y="111">전조등·네온 …</text>
+        <rect x="395" y="164" width="90" height="30" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="440" y="183">타이어</text>
+        <rect x="495" y="164" width="90" height="30" rx="7" fill="var(--paper)" stroke="var(--accent)"/><text x="540" y="183">휠</text>
+      </g>
+      <text x="610" y="160" fill="currentColor" font-size="11" opacity=".8">pivot.rotation.x만</text>
+      <text x="610" y="176" fill="currentColor" font-size="11" opacity=".8">돌리면 바퀴가 구른다</text>
+    </svg>
+    <figcaption>탈것 하나의 장면 그래프. 움직일 부분을 빈 그룹(pivot) 아래에 두는 것이 요령이다.</figcaption>
+  </figure>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="actors">레이서 액터: 생기고, 움직이고, 사라지기</h2>
+  <h3>Racers: 명단과 맞춰 보기</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/racers/racers.ts</figcaption>
+    <pre><code>  sync(space: CourseSpace, visuals: RacerVisual[], dt: number, time: number) {
+    const seen = new Set&lt;string&gt;();
+    for (const v of visuals) {
+      seen.add(v.id);
+      let actor = this.actors.get(v.id);
+      if (actor &amp;&amp; !actor.matches(v)) { this.remove(v.id); actor = undefined; }
+      if (!actor) {
+        actor = new RacerActor(v, this.trails);
+        this.actors.set(v.id, actor);
+        this.group.add(actor.group);
+      }
+      actor.update(space, v, dt, time);
+    }
+    for (const id of [...this.actors.keys()]) if (!seen.has(id)) this.remove(id);
+  }</code></pre>
+  </figure>
+  <p>매 프레임 들어오는 레이서 명단과 지금 무대 위의 배우(<code>actors</code>)를 대조합니다. 명단에 새 이름이 있으면 배우를 새로 만들고, 명단에서 빠진 배우는 내보내고, 나머지는 위치만 갱신합니다. 출석부를 부르는 것과 같습니다. 같은 사람이라도 <strong>탈것·닉네임·번호·내 차 여부</strong> 중 하나가 바뀌면(<code>matches</code>가 비교하는 <code>keyOf</code>) 모델과 이름표를 다시 만들어야 하므로 지우고 새로 만듭니다. 대기실에서 탈것을 바꾸면 화면의 모델이 즉시 바뀌는 것이 이 덕분입니다.</p>
+
+  <h3>RacerActor.update: 숫자를 몸짓으로</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/racers/racer-actor.ts</figcaption>
+    <pre><code>  update(space: CourseSpace, v: RacerVisual, dt: number, time: number) {
+    this.group.visible = !v.hidden;
+    this.lift += ((v.cloud ? 0.5 : 0) - this.lift) * Math.min(1, dt * 6);
+    space.placeOnCourse(this.group, v.s, v.d);
+    const moving = v.vS &gt; 0.5;
+    const bob = moving &amp;&amp; !v.air ? Math.abs(Math.sin(time * 11 + v.number)) * 0.04 : 0;
+    this.body.position.y = this.lift + bob + Math.sin(Math.PI * v.air) * JUMP_HEIGHT;
+    this.body.rotation.z += (Math.max(-0.35, Math.min(0.35, v.vD * LEAN[v.vehicle]!)) - this.body.rotation.z) * Math.min(1, dt * 8);
+    this.body.visible = !v.protect || Math.floor(time * 14) % 2 === 0;
+    this.spin += v.vS * dt;
+    for (const w of this.rig.wheels) w.pivot.rotation.x = this.spin / w.radius;
+    this.rig.legs.forEach((leg, i) =&gt; { leg.rotation.x = moving ? Math.sin(this.spin * 1.6 + [0, Math.PI, Math.PI * 0.5, Math.PI * 1.5][i]!) * 0.75 : 0; });
+    this.aura.update({ shield: v.shield, cloud: v.cloud, targeted: v.targeted, self: v.self }, time);
+    this.updateTrails(space, v);
+  }</code></pre>
+  </figure>
+  <p>열두 줄 남짓이지만 레이서의 모든 몸짓이 여기서 나옵니다.</p>
+  <ul>
+    <li><strong>자리 잡기</strong> — <code>placeOnCourse</code>가 (s, d)를 3D 위치와 길 방향 회전으로 바꿉니다(<a href="06-3d-world.html#course-space">06장</a>).</li>
+    <li><strong>점프</strong> — <code>Math.sin(Math.PI * v.air)</code>는 진행률 0 → 0.5 → 1에서 0 → 1 → 0이 되는 반원 곡선입니다. 여기에 <code>JUMP_HEIGHT</code>(1.6 m)를 곱하면 포물선 비슷한 점프가 됩니다. 서버가 정한 점프 길이(<code>airTicks</code>)와 진행률만 맞추면 되므로 높이는 순전히 연출 값입니다.</li>
+    <li><strong>통통 튐</strong> — 달리는 중에는 4 cm씩 위아래로 튀고, 번호(<code>v.number</code>)만큼 위상을 어긋나게 해서 8대가 똑같이 튀지 않습니다.</li>
+    <li><strong>기울기</strong> — 옆으로 움직이는 속도 <code>vD</code>에 탈것별 계수(<code>LEAN</code>: 오토바이 0.12, 자동차 0.035)를 곱해 몸을 기울입니다. 두발 탈것일수록 코너에서 확 눕습니다.</li>
+    <li><strong>무적 깜박임</strong> — 피격 직후 보호 시간에는 <code>floor(time * 14) % 2</code>로 초당 7번 깜박입니다.</li>
+    <li><strong>바퀴와 다리</strong> — 지금까지 달린 거리 <code>spin</code>을 바퀴 반지름으로 나누면 회전각(라디안)이 됩니다. 미끄러지지 않고 구르는 바퀴의 공식 그대로라서, 작은 킥보드 바퀴는 빨리, 큰 마차 바퀴는 느리게 돕니다. 말의 네 다리는 같은 사인파를 반 박자·4분의 1 박자씩 어긋나게 흔듭니다.</li>
+    <li><strong>구름 타기</strong> — 구름 아이템을 쓰면 몸이 0.5 m 떠오르는데, 바로 점프하지 않고 지수 감쇠로 스르르 올라갑니다.</li>
+  </ul>
+
+  <h3>이름표: 캔버스에 그려서 스프라이트로</h3>
+  <p>레이서 머리 위의 이름표(<code>nameplate.ts</code>)는 512×128 캔버스에 둥근 사각형, 번호 원, 닉네임을 2D로 그린 뒤 텍스처로 만들어 <code>Sprite</code>에 붙입니다. 스프라이트는 항상 카메라를 정면으로 바라보는 판이라 어느 각도에서도 글자가 읽힙니다. <code>depthTest: false</code>와 <code>renderOrder = 10</code>으로 다른 물체에 가려지지 않고 맨 위에 그려지며, 내 차는 금색 바탕에 “· 나”가 붙습니다.</p>
+
+  <h3>오라: 상태를 보여 주는 겹겹의 장식</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/racers/aura.ts</figcaption>
+    <pre><code>    fragmentShader: /* glsl */`
+    uniform vec3 uColor; uniform float uTime; varying vec3 vN; varying vec3 vV;
+    void main() {
+      float rim = pow(clamp(1.0 - abs(dot(vN, vV)), 0.0, 1.0), 2.5);
+      float hex = 0.5 + 0.5 * sin(vN.y * 30.0 + uTime * 4.0) * sin(vN.x * 30.0 - uTime * 3.0);
+      gl_FragColor = vec4(uColor, rim * 0.9 + hex * rim * 0.4);
+    }`,
+<span class="c">// …</span>
+<span class="c">// Visual layers around one racer; holds no game state beyond what the frame passes in.</span>
+export class Aura {</code></pre>
+  </figure>
+  <p><code>Aura</code>는 레이서 주위에 여섯 겹의 장식을 미리 만들어 두고 <code>visible</code>만 켰다 껐다 합니다. 부적(보호막)이면 금빛 구와 그 주위를 도는 부적 카드 4장, 구름이면 발밑의 구름 덩어리 7개, 도깨비불의 목표가 되면 보라색 경고 링이 빠르게 맥동하고, 내 차는 금색 링이 발밑에서 돕니다. 보호막 <a class="term" href="glossary.html#shader">셰이더</a>의 <code>rim</code>은 표면이 시선과 나란할수록(구의 가장자리일수록) 밝게 하는 프레넬(Fresnel) 효과라서, 속은 투명하고 테두리만 빛나는 비눗방울 같은 막이 됩니다. 주석처럼 오라는 게임 상태를 저장하지 않고, 받은 <code>AuraState</code>를 그대로 보여 주기만 합니다.</p>
+
+  <h3>썸네일: 같은 모델로 메뉴 그림 만들기</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/thumbnails.ts</figcaption>
+    <pre><code><span class="c">// One short-lived renderer draws portrait thumbnails so the menu shows the same models as the race.</span>
+export function renderVehicleThumbnails(ids: readonly VehicleId[], color: string): Record&lt;VehicleId, string&gt; {
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  <span class="c">// …</span>
+  for (const id of ids) {
+    const rig = buildVehicle(id, color);
+    rig.root.rotation.y = -0.25;
+    scene.add(rig.root);
+    renderer.render(scene, camera);
+    result[id] = renderer.domElement.toDataURL('image/png');
+    scene.remove(rig.root);
+    rig.root.traverse(o =&gt; { if (o instanceof Mesh) { o.geometry.dispose(); if (!shared.has(o.material as Material)) (o.material as Material).dispose(); } });
+  }
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return result;
+}</code></pre>
+  </figure>
+  <p>대기실의 탈것 선택 카드에 보이는 그림도 경주용 <code>buildVehicle</code>로 만듭니다. 잠깐 쓸 렌더러를 하나 만들어 탈것 6종을 차례로 찍고, 각각을 PNG 데이터 URL 문자열로 바꿔 <code>&lt;img&gt;</code>에 넣습니다. <code>preserveDrawingBuffer: true</code>는 그린 직후 캔버스 내용을 읽어 낼 수 있게 하는 옵션입니다. 다 찍으면 <code>forceContextLoss()</code>로 WebGL 컨텍스트를 즉시 반납합니다. 브라우저는 한 페이지에서 동시에 열 수 있는 WebGL 컨텍스트 수를 제한하므로, 메인 화면용 컨텍스트와 경쟁하지 않게 하려는 것입니다. 이렇게 하면 모델을 고칠 때 썸네일 이미지를 따로 다시 만들 필요가 없습니다(<code>app/vehicles.tsx</code>가 결과를 한 번만 만들어 캐시).</p>
+
+  <h3>퇴장: 공용 재료는 남기고 정리</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/racers/racer-actor.ts</figcaption>
+    <pre><code>const SHARED = new Set&lt;Material&gt;(Object.values(common));
+<span class="c">// …</span>
+  dispose() {
+    this.trails.forEach(t =&gt; { this.trailLayer.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as Material).dispose(); });
+    disposeNameplate(this.plate);
+    this.group.traverse(o =&gt; {
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      if (!SHARED.has(o.material as Material)) (o.material as Material).dispose();
+    });
+  }</code></pre>
+  </figure>
+  <p>레이서가 나가면 <a class="term" href="glossary.html#geometry">지오메트리</a>, 이름표 텍스처, 트레일, 레이서 전용 페인트를 <a class="term" href="glossary.html#dispose">dispose</a>합니다. 다만 <code>common</code>의 공용 재료는 다른 레이서가 아직 쓰고 있으므로 건너뜁니다. 이 구분이 없으면 한 명이 나갈 때마다 남은 사람들의 타이어 재료까지 GPU에서 지웠다 다시 올리는 낭비가 생깁니다.</p>
+
+  <figure class="diagram">
+    <div class="flow">
+      <div class="node">명단에 새 id<small>new RacerActor</small></div>
+      <div class="arrow">→</div>
+      <div class="node">매 프레임<small>actor.update</small></div>
+      <div class="arrow">→</div>
+      <div class="node">탈것·이름 변경<small>matches() 실패 → 재생성</small></div>
+      <div class="arrow">→</div>
+      <div class="node">명단에서 빠짐<small>remove → dispose</small></div>
+    </div>
+    <figcaption>레이서 액터의 수명. 코스 교체나 화면 종료 때는 <code>Racers.clear()</code>가 남은 액터를 모두 정리한다.</figcaption>
+  </figure>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="particles">파티클·충격파·트레일</h2>
+  <h3>파티클: 고정 크기의 원형 버퍼</h3>
+  <p>불꽃, 반짝이, 먹물 방울 같은 작은 입자 수천 개를 각각 메시로 만들면 너무 무겁습니다. <a class="term" href="glossary.html#particle">파티클</a> 시스템은 입자 전체를 <strong><code>Points</code> 하나</strong>로 그리고, 위치·색·크기·투명도를 큰 숫자 배열(<code>Float32Array</code>)에 담아 GPU로 보냅니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/particles.ts</figcaption>
+    <pre><code>  emit(e: Emit) {
+    for (let n = 0; n &lt; e.count; n++) {
+      const i = this.cursor, spread = e.spread ?? 0;
+      this.cursor = (this.cursor + 1) % this.capacity;
+      <span class="c">// … 무작위 방향·속도, 위치, 색, 수명, 크기를 i번 칸에 기록</span>
+      this.life[i] = this.maxLife[i] = range(e.life);
+      this.baseSize[i] = range(e.size);
+      this.gravity[i] = e.gravity ?? 0; this.drag[i] = e.drag ?? 1;
+    }
+  }
+
+  update(dt: number) {
+    const { position, size, alpha } = this.buffers;
+    for (let i = 0; i &lt; this.capacity; i++) {
+      if (this.life[i] &lt;= 0) { if (alpha[i]) alpha[i] = size[i] = 0; continue; }
+      this.life[i] -= dt;
+      const k = Math.max(0, this.life[i] / this.maxLife[i]), damp = Math.max(0, 1 - this.drag[i] * dt);
+      <span class="c">// … 감속·중력을 속도에 반영하고 위치를 옮긴다</span>
+      alpha[i] = Math.min(1, k * 2.5) * Math.min(1, (1 - k) * 14 + 0.25);
+      size[i] = this.baseSize[i] * (0.35 + 0.65 * k);
+    }
+    for (const name of ['position', 'aSize', 'aAlpha', 'aColor']) this.buffers.geometry.attributes[name].needsUpdate = true;
+  }</code></pre>
+  </figure>
+  <p>핵심은 <code>cursor</code>입니다. 입자를 새로 뿌릴 때 빈자리를 찾지 않고, 커서가 가리키는 칸에 덮어쓴 뒤 커서를 한 칸 옮깁니다. 끝에 닿으면 처음으로 돌아가는 <strong>원형 버퍼</strong>라서, 용량이 꽉 차면 가장 오래된 입자가 자연스럽게 새 입자로 바뀝니다. 메모리를 경기 내내 더 쓰지도, 새로 할당하지도 않습니다. 수명 비율 <code>k</code>(1 → 0)로 투명도는 “확 나타났다 서서히 사라지게”, 크기는 “점점 작아지게” 만듭니다.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 640 150" width="640" role="img" aria-label="원형 버퍼: 칸 12개 중 일부는 살아 있는 입자로 채워져 있고, 커서가 다음에 덮어쓸 칸을 가리키며 끝에서 처음으로 돌아간다">
+      <defs>
+        <marker id="ah7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <g stroke="var(--accent)" stroke-width="1.5">
+        <rect x="40" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".15"/>
+        <rect x="84" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".25"/>
+        <rect x="128" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".4"/>
+        <rect x="172" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".6"/>
+        <rect x="216" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".8"/>
+        <rect x="260" y="40" width="44" height="40" fill="var(--paper)"/>
+        <rect x="304" y="40" width="44" height="40" fill="var(--paper)"/>
+        <rect x="348" y="40" width="44" height="40" fill="var(--paper)"/>
+        <rect x="392" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".05"/>
+        <rect x="436" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".08"/>
+        <rect x="480" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".1"/>
+        <rect x="524" y="40" width="44" height="40" fill="var(--accent)" fill-opacity=".12"/>
+      </g>
+      <line x1="282" y1="118" x2="282" y2="86" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah7)"/>
+      <text x="282" y="134" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">cursor</text>
+      <path d="M568 60 C 610 60, 610 20, 330 20 C 60 20, 30 30, 40 46" fill="none" stroke="currentColor" stroke-dasharray="4 4" opacity=".55" marker-end="url(#ah7)"/>
+      <text x="330" y="14" text-anchor="middle" fill="currentColor" font-size="11" opacity=".75">% capacity — 끝에 닿으면 처음으로</text>
+      <text x="150" y="100" text-anchor="middle" fill="currentColor" font-size="11">진할수록 최근에 뿌린 입자</text>
+      <text x="480" y="100" text-anchor="middle" fill="currentColor" font-size="11">빈 칸 = 수명이 다한 입자</text>
+    </svg>
+    <figcaption>파티클 원형 버퍼. 다음 입자는 커서 칸에 쓰이고, 용량이 차면 가장 오래된 칸부터 덮인다.</figcaption>
+  </figure>
+
+  <p>입자 하나를 화면에 몇 픽셀 크기로 그릴지는 정점 셰이더가 정합니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/particles.ts</figcaption>
+    <pre><code>        gl_PointSize = min(aSize * uScale / max(0.1, -mv.z), 128.0);
+        vColor = aColor; vAlpha = aAlpha * smoothstep(0.8, 3.5, -mv.z);</code></pre>
+  </figure>
+  <p><code>-mv.z</code>는 카메라에서 입자까지의 거리입니다. 크기(m)에 <code>uScale</code>을 곱하고 거리로 나누면 원근에 맞는 픽셀 크기가 됩니다. <code>uScale</code>은 <code>DreamScene.render</code>가 화면 높이와 시야각으로 매 프레임 계산해 넣습니다(<code>height / (2 * tan(fov / 2))</code>). 카메라 코앞(0.8~3.5 m)의 입자는 투명하게 만들어 화면을 가리지 않게 하고, 최대 128 px로 제한합니다.</p>
+
+  <div class="callout why"><span class="label">왜 파티클 묶음이 두 개인가</span><p><code>Effects</code>는 <code>glow</code>(4000개)와 <code>ink</code>(800개) 두 묶음을 만듭니다. 반짝이·불꽃은 <strong>가산 혼합</strong>(<code>AdditiveBlending</code>)이라 뒤의 색에 빛을 더해 밝아지기만 합니다. 그런데 먹물은 검정이어야 하고, 검정을 더하면 아무 변화가 없습니다. 그래서 먹물만 일반 혼합(<code>NormalBlending</code>)을 쓰는 별도 묶음으로 둡니다. 혼합 방식은 <a class="term" href="glossary.html#material">머티리얼</a> 단위라서 한 <code>Points</code> 안에서 섞을 수 없습니다.</p></div>
+
+  <h3>충격파: 24개를 돌려쓰기</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/shockwaves.ts</figcaption>
+    <pre><code>  spawn(at: Vector3, color: Color, radius: number, duration: number, rotation?: Euler) {
+    const wave = this.waves.reduce((oldest, w) =&gt; (w.age / w.duration &gt; oldest.age / oldest.duration ? w : oldest));
+    <span class="c">// …</span>
+  }
+
+  update(dt: number) {
+    for (const wave of this.waves) {
+      if (!wave.mesh.visible) continue;
+      wave.age += dt;
+      const t = wave.age / wave.duration;
+      if (t &gt;= 1) { wave.mesh.visible = false; continue; }
+      wave.mesh.scale.setScalar(0.2 + wave.radius * (1 - Math.pow(1 - t, 3)));
+      wave.material.opacity = (1 - t) * (1 - t) * 0.7;
+    }
+  }</code></pre>
+  </figure>
+  <p>아이템 획득·피격 때 바닥에 퍼지는 고리도 같은 철학입니다. 시작할 때 고리 메시 24개를 숨겨서 만들어 두고(<strong>오브젝트 풀</strong>), 필요할 때 “가장 많이 진행된” 고리를 골라 다시 씁니다. 크기는 <code>1 - (1 - t)³</code>로 처음에 확 퍼졌다가 느려지고, 투명도는 <code>(1 - t)²</code>로 빠르게 옅어집니다. 지오메트리는 24개가 하나를 공유합니다.</p>
+
+  <h3>트레일: 지나온 자리를 기억하는 리본</h3>
+  <p>순풍을 쓰거나 슬립스트림이 충전되면 차 뒤에 빛의 꼬리가 두 줄 생깁니다(<code>trail.ts</code>). 트레일은 최근 26개 위치를 배열 앞쪽에 끼워 넣으며 기억하고, 각 위치에서 옆 방향(<code>space.lateralAxis</code>)으로 양쪽 가장자리 점을 찍어 리본을 만듭니다. 뒤로 갈수록 폭과 불투명도(<code>vFade * vFade</code>)가 줄어 가늘게 사라지고, 효과가 끝나면 매 프레임 점 2개씩 버려서 꼬리가 차 쪽으로 말려 들어갑니다. 리본은 차의 그룹이 아니라 별도 그룹(<code>racers.trails</code>)에 넣는데, 꼬리는 <strong>지나간 월드 위치</strong>에 남아야 하므로 차와 함께 움직이면 안 되기 때문입니다.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="hazards">먹물 웅덩이와 도깨비불</h2>
+  <p>코스 위에 남는 아이템 효과 두 가지는 서버 스냅샷의 <code>inks</code>, <code>wisps</code> 목록으로 들어옵니다. <code>hazards.ts</code>는 이 목록을 <code>entityId</code>로 대조해, 레이서 액터와 똑같이 “새로 생긴 것은 만들고, 사라진 것은 치우고, 나머지는 갱신”합니다.</p>
+
+  <h3>먹물 웅덩이: 출렁이는 테두리 셰이더</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/hazards.ts</figcaption>
+    <pre><code>    void main() {
+      vec2 p = vUv - 0.5; float r = length(p) * 2.0, a = atan(p.y, p.x);
+      float edge = 0.86 + 0.1 * sin(a * 7.0 + uTime * 2.0) + 0.04 * sin(a * 13.0 - uTime * 3.0);
+      float body = 1.0 - smoothstep(edge - 0.08, edge, r);
+      float swirl = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - uTime * 2.5);
+      vec3 col = mix(vec3(0.02, 0.01, 0.05), vec3(0.35, 0.12, 0.6), swirl * r * 0.8);
+      col += vec3(0.9, 0.5, 1.6) * smoothstep(edge - 0.12, edge - 0.02, r) * body * 0.8;
+      gl_FragColor = vec4(col, body * uAlpha * 0.92);
+    }`,</code></pre>
+  </figure>
+  <p>지오메트리는 그냥 동그란 원판입니다. 웅덩이다운 모양은 전부 셰이더가 만듭니다. 각 픽셀의 중심 거리 <code>r</code>과 각도 <code>a</code>를 구한 뒤, 테두리 반지름 <code>edge</code>를 “각도에 따라 7번, 13번 출렁이는 사인파의 합”으로 정합니다. 시간이 흐르면 출렁임이 돌아서 먹물이 살아 꿈틀거리는 것처럼 보입니다. 안쪽은 소용돌이(<code>swirl</code>)로 보랏빛 무늬를 내고, 테두리 바로 안쪽에는 밝은 보라 띠를 둘러 어두운 길 위에서도 경계가 보이게 합니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/hazards.ts</figcaption>
+    <pre><code>      ink.age += dt;
+      ink.group.scale.setScalar(view.radiusM * Math.min(1, 0.3 + ink.age * 3));
+      ink.material.uniforms.uTime!.value = time;
+      ink.material.uniforms.uAlpha!.value = Math.min(1, Math.max(0, (view.expiresTick - tick) / 30));</code></pre>
+  </figure>
+  <p>크기는 서버가 정한 판정 반지름(<code>radiusM</code>)을 그대로 따르되, 처음 0.23초 동안 30%에서 100%로 “촥” 퍼집니다. 투명도는 만료 tick까지 남은 시간이 30 tick(1초) 미만일 때부터 서서히 0이 됩니다. 여기의 <code>tick</code>이 어댑터에서 추정한 부드러운 tick이라 끊김 없이 사라집니다. 웅덩이마다 <code>uAlpha</code>가 달라야 하므로 머티리얼은 웅덩이마다 하나씩 만들고(지울 때 dispose), 원판 지오메트리는 모두 공유합니다.</p>
+
+  <h3>도깨비불: 서버 tick으로 계산하는 비행</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/hazards.ts</figcaption>
+    <pre><code>      const from = space.coursePoint(view.launchS, view.launchD, 1.3), target = targetOf(view.targetId);
+      const to = target ? target.clone().setY(target.y + 1.1) : from;
+      const t = Math.min(1, Math.max(0, (tick - view.launchTick) / Math.max(1, view.impactTick - view.launchTick)));
+      wisp.group.position.lerpVectors(from, to, t * t * (3 - 2 * t)).y += Math.sin(Math.PI * t) * 3;</code></pre>
+  </figure>
+  <p>도깨비불은 서버가 발사 tick과 명중 tick을 정해 둔 유도탄입니다. 클라이언트는 그 사이 진행률 <code>t</code>로 발사 지점에서 <strong>목표 레이서의 지금 화면 위치</strong>까지 이동시킵니다. <code>t * t * (3 - 2 * t)</code>는 smoothstep 곡선이라 천천히 출발해 가속했다가 도착 직전 다시 부드러워지고, <code>sin(π·t) × 3</code>을 높이에 더해 3 m 높이의 호를 그립니다. 날아가는 동안 매 프레임 보라·하늘색 입자를 3개씩 흘리고, 목록에서 사라지는 순간 마지막 위치에서 입자 60개를 터뜨립니다. 목표가 된 레이서에게는 앞의 오라에서 본 보라색 경고 링이 켜집니다.</p>
+
+  <div class="callout tip"><span class="label">팁</span><p>도깨비불이 언제 명중하는지는 서버가 정합니다. 화면의 도깨비불은 그 결정을 <strong>예쁘게 보여 주는</strong> 역할만 하므로, 목표 위치가 보간 때문에 조금 어긋나도 판정에는 영향이 없습니다. 이 장의 모든 효과가 같은 원칙을 따릅니다.</p></div>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="effects">이벤트 → 연출</h2>
+  <p>스냅샷이 “지금 상태”라면, 이벤트는 “방금 일어난 일”입니다. 아이템을 얻었다(<code>ITEM_GRANTED</code>), 썼다(<code>ITEM_USED</code>), 맞았다(<code>HIT</code>), 막았다(<code>BLOCKED</code>), 완주했다(<code>FINISHED</code>), 탈락했다(<code>DNF</code>). 서버가 보낸 이 이벤트는 세션을 거쳐 화면과 소리 두 곳으로 동시에 퍼집니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/game/runtime.ts</figcaption>
+    <pre><code>    const effects = this.props().session.subscribeEffects(event =&gt; { scene.event(event); audio.event(event, this.props().session.memberId); });</code></pre>
+  </figure>
+
+  <figure class="diagram">
+    <div class="flow">
+      <div class="node">서버 이벤트<small>RaceEvent</small></div>
+      <div class="arrow">→</div>
+      <div class="node">Session.subscribeEffects<small>net/session.ts</small></div>
+      <div class="arrow">→</div>
+      <div class="node">DreamScene.event<small>→ Effects.play</small></div>
+      <div class="arrow">→</div>
+      <div class="node">파티클·충격파<small>모두에게</small></div>
+      <div class="arrow">+</div>
+      <div class="node">Kick<small>내 차일 때만: 흔들림·플래시·가속감</small></div>
+    </div>
+    <figcaption>이벤트 흐름. 같은 이벤트가 <code>audio.event</code>로도 가서 효과음이 난다(<a href="08-ui-audio.html">08장</a>).</figcaption>
+  </figure>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/fx/effects.ts</figcaption>
+    <pre><code><span class="c">// Turns server events and per-racer flags into particles, rings and camera kicks; owns no game rules.</span>
+export class Effects {
+  <span class="c">// …</span>
+  play(event: VisualEvent, selfId: string, positionOf: (id: string) =&gt; Vector3 | null): Kick | null {
+    const id = 'memberId' in event ? event.memberId : event.targetId, at = positionOf(id);
+    if (!at) return null;
+    const self = id === selfId, center = this.tmp.copy(at).setY(at.y + 0.9);
+    switch (event.kind) {
+      case 'ITEM_GRANTED':
+        this.burst(center, GOLD, 40, 5, 0.5); this.waves.spawn(at.clone().setY(at.y + 0.1), GOLD, 2, 0.5);
+        return self ? kick(0, 0.12, GOLD, 0) : null;
+      case 'ITEM_USED': return this.used(event.itemId, center, at, self);
+      case 'HIT':
+        if (event.cause === 'ink') this.splash(center); else this.burst(center, event.cause === 'wisp' ? VIOLET : rgb(3.2, 1.4, 0.6), 70, 8, 0.7);
+        this.waves.spawn(at.clone().setY(at.y + 0.1), rgb(3.4, 0.8, 1.2), 3.5, 0.5);
+        return self ? kick(0.7, 0.45, rgb(1, 0.15, 0.35), 0) : null;
+      <span class="c">// … BLOCKED, FINISHED, DNF</span>
+    }
+  }</code></pre>
+  </figure>
+  <ul>
+    <li><strong>누구에게 일어났나</strong> — 이벤트에 따라 주인공 id가 <code>memberId</code>이거나 <code>targetId</code>입니다. 그 레이서의 화면 위치를 <code>Racers.positionOf</code>로 물어보고, 화면에 없는 레이서면 아무것도 하지 않습니다.</li>
+    <li><strong>모두에게 보이는 것</strong> — 입자 폭발(<code>burst</code>)과 바닥 고리(<code>waves.spawn</code>)는 누구의 이벤트든 그 자리에 나타납니다. 다른 사람이 먹물에 빠지는 것도 보여야 재미있으니까요.</li>
+    <li><strong>나에게만 오는 것</strong> — <code>Kick</code>(흔들림·플래시 세기·플래시 색·가속감)은 <code>self</code>일 때만 돌려줍니다. 남이 맞을 때마다 내 화면이 흔들리면 멀미가 납니다. <code>DreamScene.event</code>는 받은 Kick을 카메라 리그(<code>rig.kick</code>)와 플래시 상태에 넘깁니다.</li>
+    <li><strong>색은 1을 넘는다</strong> — <code>GOLD = rgb(3, 2.2, 0.8)</code>처럼 효과 색은 모두 HDR입니다. 그래야 다음 절의 <a class="term" href="glossary.html#bloom">블룸</a>이 이 색들만 골라 번지게 합니다.</li>
+    <li><strong>불꽃놀이</strong> — 완주하면 내 차는 8발, 남의 차는 3발의 불꽃을 0.28초 간격으로 <code>pending</code> 목록에 예약합니다. <code>update</code>가 매 프레임 지연 시간을 깎다가 0이 되면 입자 120개와 기울어진 고리를 터뜨립니다. 결과 화면(<code>finish</code> 모드)에서는 <code>DreamScene.celebrate</code>가 결승 포털 너머에 0.9~1.7초마다 불꽃을 계속 쏘아 올립니다.</li>
+  </ul>
+  <p>이벤트 외에, 매 프레임 레이서별 상태 플래그로 꼬리 효과도 냅니다. <code>Effects.racer</code>는 순풍이면 하늘색 반짝이를, 먹물에 맞아 느려졌으면 검은 방울을 흘리고, 구름을 타면 흰 김을 뿜습니다. 위치는 <code>Racers.rearOf</code>가 알려 주는 차 꽁무니입니다.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="post">후처리: 화면 전체에 거는 필터</h2>
+  <p>지금까지는 장면 안의 물체를 그렸습니다. 후처리는 다 찍은 사진 한 장을 놓고 그 위에 필터를 거는 단계입니다. 사진 앱에서 “빛 번짐”, “비네트” 필터를 거는 것과 같습니다. Three.js의 <code>EffectComposer</code>는 여러 필터(패스)를 차례로 통과시키는 파이프라인입니다.</p>
+
+  <figure class="code">
+    <figcaption>apps/web/src/render/post.ts</figcaption>
+    <pre><code>export class PostFx {
+  private composer: EffectComposer;
+  private bloom = new UnrealBloomPass(new Vector2(1, 1), 0.55, 0.45, 1.0);
+  private dream = new ShaderPass(dreamShader);
+
+  constructor(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+    this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+    this.composer.addPass(new RenderPass(scene, camera));
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(this.dream);
+    this.composer.addPass(new OutputPass());
+  }
+
+  setQuality(low: boolean) { this.bloom.strength = low ? 0.35 : 0.55; }</code></pre>
+  </figure>
+
+  <figure class="diagram">
+    <div class="flow">
+      <div class="node">RenderPass<small>장면을 HDR 버퍼에</small></div>
+      <div class="arrow">→</div>
+      <div class="node">UnrealBloomPass<small>밝기 1.0 넘는 곳 번짐</small></div>
+      <div class="arrow">→</div>
+      <div class="node">DreamShader<small>블러·색수차·비네트·플래시·그레인</small></div>
+      <div class="arrow">→</div>
+      <div class="node">OutputPass<small>톤 매핑·sRGB 변환</small></div>
+    </div>
+    <figcaption>후처리 파이프라인. 첫 버퍼가 <code>HalfFloatType</code>이라 1.0을 넘는 밝기가 잘리지 않고 다음 단계로 전달된다.</figcaption>
+  </figure>
+
+  <ul>
+    <li><strong>HDR 버퍼</strong> — 보통 이미지는 색을 0~255(0~1)로 저장해 1을 넘으면 잘립니다. <code>HalfFloatType</code> 렌더 타깃은 소수를 저장하므로 전조등의 4.0, 효과의 3.0 같은 밝기가 그대로 남습니다. <code>samples: 4</code>는 이 버퍼에서 계단 현상을 줄이는 멀티샘플링입니다. 장면은 화면이 아니라 이 버퍼에 그려지므로 렌더러 자체의 <code>antialias</code> 옵션은 꺼 두었습니다.</li>
+    <li><strong>블룸</strong> — <code>UnrealBloomPass</code>의 마지막 인자 1.0이 문턱값입니다. 밝기가 1.0을 넘는 부분만 뽑아 흐리게 퍼뜨린 뒤 원래 그림에 더합니다. 그래서 06장의 <code>hdr()</code>로 1을 넘긴 등불·네온·효과만 빛나고, 하얀 벽이나 구름은 번지지 않습니다. “무엇이 빛날지”를 머티리얼 색으로 정하는 구조입니다.</li>
+    <li><strong>OutputPass</strong> — 컴포저가 중간 버퍼에 그리므로 렌더러의 톤 매핑과 색 공간 변환이 맨 마지막에 이 패스에서 한 번 적용됩니다.</li>
+  </ul>
+
+  <h3>DreamShader: 꿈결 필터 한 장</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/render/post.ts</figcaption>
+    <pre><code>    vec3 split(vec2 uv, vec2 dir) {
+      return vec3(texture2D(tDiffuse, uv + dir).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - dir).b);
+    }
+    void main() {
+      vec2 c = vUv - 0.5; float r = length(c);
+      vec2 ab = c * uAberration * r;
+      int samples = uBlur &lt; 0.002 ? 1 : 8;
+      vec3 col = vec3(0.0);
+      for (int i = 0; i &lt; 8; i++) {
+        if (i &gt;= samples) break;
+        col += split(vUv - c * uBlur * smoothstep(0.18, 0.7, r) * float(i) / 7.0, ab);
+      }
+      col /= float(samples);
+      col *= 1.0 - uVignette * smoothstep(0.28, 0.9, r);
+      col = mix(col, uFlashColor, uFlash * smoothstep(0.05, 0.75, r + 0.2));
+      float grain = fract(sin(dot(vUv * (fract(uTime) + 1.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      gl_FragColor = vec4(col + grain * 0.012, 1.0);
+    }`,</code></pre>
+  </figure>
+  <p>화면 중심에서 각 픽셀까지의 거리 <code>r</code>이 모든 효과의 열쇠입니다.</p>
+  <ul>
+    <li><strong>속도 방사 블러</strong> — 화면 중심 쪽으로 조금씩 옮겨 가며 8번 읽어 평균을 냅니다. <code>smoothstep(0.18, 0.7, r)</code> 때문에 화면 가운데(내 차)는 선명하고 가장자리만 흐르듯 번집니다. 블러가 거의 0이면 1번만 읽어 비용을 아낍니다.</li>
+    <li><strong>색수차</strong> — <code>split</code>은 빨강은 바깥쪽, 파랑은 안쪽에서 읽어 가장자리에 무지개빛 테두리를 냅니다. 싸구려 렌즈의 결함을 일부러 흉내 내 속도감과 몽환감을 줍니다.</li>
+    <li><strong>비네트</strong> — 가장자리를 어둡게 해 시선을 가운데로 모읍니다.</li>
+    <li><strong>플래시</strong> — 피격(분홍빛 빨강)이나 획득(금색) 때 화면 가장자리부터 그 색으로 물듭니다.</li>
+    <li><strong>그레인</strong> — 아주 약한 노이즈로 필름 질감을 냅니다. 색 띠(밴딩)가 계단처럼 보이는 것도 덜해집니다.</li>
+  </ul>
+  <p>세기들은 매 프레임 <code>DreamScene.render</code>가 정합니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/render/dream-scene.ts</figcaption>
+    <pre><code>    const blur = Math.max(0, speed - 1) * 0.2 + this.rig.boostLevel * 0.04;
+    this.flash *= Math.exp(-dt * 4);
+    this.post.render({ blur, aberration: 0.0025 + blur * 0.05, vignette: 0.32 + blur * 0.5, flash: this.flash, flashColor: this.flashColor }, this.time);</code></pre>
+  </figure>
+  <p>기본 속도(<code>baseSpeedMps</code>)보다 빠를 때만 블러가 생기고, 블러가 클수록 색수차와 비네트도 함께 세집니다. 순풍 같은 가속 Kick은 <code>boostLevel</code>로 블러를 잠깐 더합니다. 플래시는 지수 감쇠로 약 0.25초마다 1/e씩 줄어듭니다. 06장의 시야각 넓히기와 함께, 숫자 하나(속도)가 화면 전체의 “빠르다”는 느낌을 여러 겹으로 만듭니다.</p>
+
+  <!-- ───────────────────────────────────────── -->
+  <h2 id="quality">그림 품질 “낮음”과 성능</h2>
+  <p>설정의 <strong>그림 품질</strong>을 “낮음”으로 바꾸면 무엇이 줄어드는지 코드에서 모아 보면 다음과 같습니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>항목</th><th>표준</th><th>낮음</th><th>코드</th><th>실행 중 바로 반영</th></tr></thead>
+      <tbody>
+        <tr><td>그림자</td><td>켜짐</td><td>꺼짐</td><td><code>DreamScene.setQuality</code>, <code>Lights.setShadows</code>, <code>Scenery</code></td><td>예</td></tr>
+        <tr><td>블룸 세기</td><td>0.55</td><td>0.35</td><td><code>PostFx.setQuality</code></td><td>예</td></tr>
+        <tr><td>풍경 밀도</td><td>1</td><td>0.55</td><td><code>Scenery</code> (<code>populate</code>)</td><td>예 (재생성)</td></tr>
+        <tr><td>구름 덩어리</td><td>180</td><td>90</td><td><code>Scenery</code> (<code>cloudPuffs</code>)</td><td>예 (재생성)</td></tr>
+        <tr><td>렌더 해상도 배율 상한</td><td>1.5</td><td>1</td><td><code>renderResolution</code></td><td>예</td></tr>
+        <tr><td>렌더 픽셀 예산</td><td>320만</td><td>210만</td><td><code>renderResolution</code></td><td>예</td></tr>
+        <tr><td>공중 부유물</td><td>700</td><td>260</td><td><code>World</code> 생성자</td><td>아니오 (다음 화면 생성 때)</td></tr>
+        <tr><td>파티클 용량</td><td>4000 + 800</td><td>1500 + 300</td><td><code>Effects</code> 생성자</td><td>아니오 (다음 화면 생성 때)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="code">
+    <figcaption>apps/web/src/settings/preferences.ts</figcaption>
+    <pre><code>export function renderResolution(width = 1920, height = 1080, dpr = devicePixelRatio) {
+  const low = preferences.get().quality === 'low';
+  return Math.min(dpr, low ? 1 : 1.5, Math.sqrt((low ? 2_100_000 : 3_200_000) / (width * height)));
+}</code></pre>
+  </figure>
+  <p>해상도 계산이 특히 효과가 큽니다. 레티나 화면은 <code>devicePixelRatio</code>가 2~3이라 그대로 그리면 픽셀 수가 4~9배가 됩니다. 이 함수는 배율을 1.5(낮음 1)로 자르고, 다시 “전체 픽셀이 320만(낮음 210만)을 넘지 않게” 제한합니다. 후처리 셰이더는 픽셀마다 8번씩 텍스처를 읽으므로 픽셀 수가 곧 비용입니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/game/runtime.ts</figcaption>
+    <pre><code>  private applyQuality(resize: () =&gt; void) {
+    if (low() === this.quality) return;
+    this.quality = low();
+    this.scene?.setQuality(this.quality);
+    this.scene?.rebuildScenery(this.quality);
+    resize();
+  }</code></pre>
+  </figure>
+  <div class="callout warn"><span class="label">주의</span><p>품질을 경기 중에 바꾸면 그림자·블룸·풍경·해상도는 즉시 바뀌지만, 부유물 개수와 파티클 용량은 <code>World</code>·<code>Effects</code>를 만들 때 한 번 정해지므로 그대로입니다. 게임 화면(<code>DreamScene</code>)이 새로 만들어질 때 비로소 낮은 값이 적용됩니다. 표의 마지막 열이 그 차이입니다.</p></div>
+
+  <h3>가볍게 유지하는 습관들</h3>
+  <ul>
+    <li><strong>드로우 콜 줄이기</strong> — 부품을 지오메트리 하나로 합치고(<code>merge</code>), 같은 모델은 <a class="term" href="glossary.html#instancing">인스턴싱</a>으로 한 번에 그립니다(06장). 파티클은 수천 개가 <code>Points</code> 하나입니다.</li>
+    <li><strong>미리 만들고 돌려쓰기</strong> — 파티클 원형 버퍼, 충격파 24개 풀, 오라의 여섯 겹 장식은 처음에 만들어 두고 값과 <code>visible</code>만 바꿉니다. 경기 중에 새 GPU 버퍼를 만들지 않으니 프레임이 튀지 않습니다.</li>
+    <li><strong>공유하기</strong> — <code>common</code> 재료, <code>sceneryMaterial</code>, 먹물 원판, 충격파 고리 지오메트리처럼 바뀌지 않는 것은 하나를 여럿이 씁니다.</li>
+    <li><strong>치우기</strong> — 레이서가 나가거나 코스가 바뀌면 지오메트리·머티리얼·텍스처를 <code>dispose</code>합니다. 공유 재료는 건너뛰거나(<code>SHARED</code>), 다시 올라가도 되는 것만 정리합니다.</li>
+    <li><strong>쉴 때는 덜 그리기</strong> — <code>runtime.ts</code>의 루프는 메뉴 화면에서는 약 30 fps로만 그리고, 카운트다운과 경주 중에만 모니터 주사율을 꽉 채웁니다. 노트북 배터리와 팬 소음을 아끼는 장치입니다.</li>
+  </ul>
+
+  <section class="practice">
+    <span class="label">직접 해 보기</span>
+    <ol>
+      <li><strong>높이뛰기 선수.</strong> <code>apps/web/src/render/racers/racer-actor.ts</code>의 <code>JUMP_HEIGHT = 1.6</code>을 <code>5</code>로 바꾸고 연습 주행에서 <kbd>Space</kbd>로 점프해 보세요. 화면의 점프는 훨씬 높아지지만 공중에 머무는 시간(서버의 <code>airTicks</code>)은 그대로인지 관찰합니다. 연출 값과 규칙 값이 분리돼 있다는 뜻입니다.</li>
+      <li><strong>빛 번짐 조절.</strong> <code>apps/web/src/render/post.ts</code>의 <code>new UnrealBloomPass(new Vector2(1, 1), 0.55, 0.45, 1.0)</code>에서 마지막 문턱값 <code>1.0</code>을 <code>0.3</code>으로 낮춰 보세요. 이제 하늘·구름·도로까지 번지는 모습과, 원래는 HDR 색을 쓴 등불·네온·효과만 빛났다는 점을 비교합니다. 이어서 설정에서 그림 품질을 “낮음”으로 바꿔 그림자와 풍경 밀도가 바로 줄어드는 것도 확인해 보세요.</li>
+      <li><strong>요란한 아이템 획득.</strong> <code>apps/web/src/render/fx/effects.ts</code>의 <code>ITEM_GRANTED</code>에서 <code>this.burst(center, GOLD, 40, 5, 0.5)</code>를 <code>this.burst(center, CYAN, 400, 12, 1.2)</code>로 바꾸고, 금빛 두루마리 게이트를 통과해 보세요. 입자 수가 용량(4000)에 비해 많아질 때 다른 효과가 일찍 사라지는지(원형 버퍼가 덮어씀)도 살펴봅니다.</li>
+    </ol>
+    <p>끝나면 <code>git checkout -- apps/web/src/render</code>로 되돌립니다.</p>
+  </section>
+
+  <section class="summary">
+    <span class="label">정리</span>
+    <ul>
+      <li><code>game/visuals.ts</code>는 세션의 규칙용 숫자(만료 tick 등)를 그림용 답(<code>wind</code>, <code>air</code> 진행률 등)으로 번역하는 어댑터다. 렌더 계층은 <code>VisualFrame</code>만 안다.</li>
+      <li>탈것 6종은 기본 도형을 쌓은 절차적 모델이며, 공용 재료(<code>common</code>)와 레이서별 페인트로 나뉜다. 바퀴·다리는 pivot 그룹을 돌려 움직인다.</li>
+      <li><code>Racers.sync</code>가 명단과 액터를 대조해 생성·갱신·삭제하고, 삭제 때 공용 재료를 제외하고 dispose한다.</li>
+      <li>파티클은 원형 버퍼, 충격파는 24개 풀, 트레일은 위치 기록 리본이다. 먹물·도깨비불은 서버의 엔티티 목록과 tick을 그대로 따라 그린다.</li>
+      <li>서버 이벤트는 <code>subscribeEffects</code> → <code>DreamScene.event</code> → <code>Effects.play</code>로 와서 입자·고리가 되고, 내 차일 때만 카메라 Kick·플래시가 붙는다.</li>
+      <li>후처리는 HDR 버퍼 → 블룸(문턱 1.0) → 꿈결 셰이더 → 출력 순이다. “낮음”은 그림자·블룸·풍경·해상도를 즉시, 부유물·파티클 용량은 다음 화면 생성 때 줄인다.</li>
+    </ul>
+  </section>
+</main>
+
+<nav class="pager" aria-label="이전/다음">
+  <a class="prev" href="06-3d-world.html"><small>← 이전</small><span>06 3D 세계</span></a>
+  <a class="next" href="08-ui-audio.html"><small>다음 →</small><span>08 UI·소리</span></a>
+</nav>
+
+</body>
+</html>

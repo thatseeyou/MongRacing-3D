@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夢 Racing 3D 제작기 — 웹 멀티플레이 3D 레이싱 게임을 만드는 전 과정</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-tone="dawn">
+
+<nav class="site-nav" aria-label="챕터">
+  <a class="brand" href="index.html" aria-current="page">夢 Racing <span>3D</span> <small>제작기</small></a>
+  <ol>
+    <li><a href="01-planning.html">01 기획</a></li>
+    <li><a href="02-architecture.html">02 구조</a></li>
+    <li><a href="03-shared-contract.html">03 공유 계약</a></li>
+    <li><a href="04-server.html">04 서버</a></li>
+    <li><a href="05-netcode.html">05 넷코드</a></li>
+    <li><a href="06-3d-world.html">06 3D 세계</a></li>
+    <li><a href="07-racers-fx.html">07 레이서·효과</a></li>
+    <li><a href="08-ui-audio.html">08 UI·소리</a></li>
+    <li><a href="09-test-build.html">09 테스트·빌드</a></li>
+    <li><a href="glossary.html">용어집</a></li>
+  </ol>
+</nav>
+
+<main>
+  <header class="home-hero">
+    <div class="mark" aria-hidden="true">夢</div>
+    <h1>웹에서 8명이 함께 달리는<br>3D 레이싱 게임, 처음부터 끝까지</h1>
+    <p class="lead">이 사이트는 <strong>夢 Racing 3D</strong>의 실제 소스 코드를 따라가며 게임 하나가 만들어지는 전 과정을 살펴보는 학습 자료입니다. 기획 문서에서 시작해 서버, 네트워크, 3D 그래픽, 화면 UI와 소리, 테스트와 빌드까지 — 각 단계에서 “무엇을 만들었는지”보다 <strong>“왜 그렇게 만들었는지”</strong>에 초점을 맞춥니다.</p>
+  </header>
+
+  <section class="learn">
+    <span class="label">이런 분께</span>
+    <ul>
+      <li>JavaScript 기초 문법(변수, 함수, 객체, 배열)은 알지만 “게임은 어떻게 만들지?”가 막막한 분</li>
+      <li>멀티플레이 게임에서 서버와 클라이언트가 무슨 일을 나눠 하는지 궁금한 분</li>
+      <li>Three.js로 3D 화면을 그려 보고 싶은 분</li>
+    </ul>
+    <p>TypeScript, React, Three.js를 몰라도 괜찮습니다. 처음 나오는 용어는 점선 밑줄로 <a class="term" href="glossary.html">용어집</a>에 연결해 두었습니다.</p>
+  </section>
+
+  <h2 id="game">어떤 게임인가</h2>
+  <p>꿈속의 하늘길 세 갈래(청운길·죽림 고갯길·달빛 호숫길) 중 하나를 골라 최대 8명이 동시에 달리는 파티 레이싱입니다. 차는 자동으로 앞으로 나아가고, 플레이어는 좌우 조향·가감속·점프·아이템만 신경 씁니다. 방을 만들고 초대 링크를 보내면 친구가 브라우저만으로 들어올 수 있습니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>키</th><th>동작</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td>조향 (전진은 자동 순항)</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></td><td>가속 / 감속</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>점프</td></tr>
+        <tr><td><kbd>B</kbd></td><td>아이템 사용</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="big-picture">큰 그림 한 장</h2>
+  <p>코드는 크게 세 덩어리입니다. <strong>서버</strong>가 경주의 진짜 상태를 계산하고, <strong>웹 클라이언트</strong>는 그 결과를 3D로 보여 주며, 둘이 같은 규칙과 메시지 형식을 쓰도록 <strong>공유 패키지</strong>가 가운데에서 “계약서” 역할을 합니다.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 640 260" width="640" role="img" aria-label="공유 패키지를 가운데 두고 서버와 웹 클라이언트가 WebSocket으로 연결된 구조">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <rect x="20" y="20" width="200" height="110" rx="14" fill="var(--paper)" stroke="var(--accent)" stroke-width="2"/>
+      <text x="120" y="55" text-anchor="middle" fill="currentColor" font-size="17" font-weight="700">게임 서버</text>
+      <text x="120" y="80" text-anchor="middle" fill="currentColor" font-size="12" opacity=".7" font-family="monospace">apps/server</text>
+      <text x="120" y="105" text-anchor="middle" fill="currentColor" font-size="12">방 · 경주 · 아이템 판정</text>
+
+      <rect x="420" y="20" width="200" height="110" rx="14" fill="var(--paper)" stroke="var(--accent)" stroke-width="2"/>
+      <text x="520" y="55" text-anchor="middle" fill="currentColor" font-size="17" font-weight="700">웹 클라이언트</text>
+      <text x="520" y="80" text-anchor="middle" fill="currentColor" font-size="12" opacity=".7" font-family="monospace">apps/web</text>
+      <text x="520" y="105" text-anchor="middle" fill="currentColor" font-size="12">React UI · Three.js · 소리</text>
+
+      <line x1="228" y1="62" x2="412" y2="62" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah)"/>
+      <text x="320" y="52" text-anchor="middle" fill="currentColor" font-size="12">스냅샷 · 이벤트</text>
+      <line x1="412" y1="92" x2="228" y2="92" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+      <text x="320" y="112" text-anchor="middle" fill="currentColor" font-size="12">입력 · 명령</text>
+      <text x="320" y="132" text-anchor="middle" fill="currentColor" font-size="11" opacity=".7">WebSocket</text>
+
+      <rect x="200" y="170" width="240" height="72" rx="14" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="320" y="200" text-anchor="middle" fill="currentColor" font-size="16" font-weight="700">공유 계약</text>
+      <text x="320" y="224" text-anchor="middle" fill="currentColor" font-size="12" opacity=".75" font-family="monospace">packages/shared · docs/config</text>
+      <line x1="120" y1="130" x2="210" y2="178" stroke="var(--rule)" stroke-width="2"/>
+      <line x1="520" y1="130" x2="430" y2="178" stroke="var(--rule)" stroke-width="2"/>
+    </svg>
+    <figcaption>서버와 클라이언트는 공유 패키지의 같은 스키마·같은 물리 수식을 가져다 쓴다.</figcaption>
+  </figure>
+
+  <h3>기술 스택</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>영역</th><th>도구</th><th>하는 일</th></tr></thead>
+      <tbody>
+        <tr><td>언어</td><td>TypeScript</td><td>서버·클라이언트·공유 코드를 모두 타입 있는 JS로 작성</td></tr>
+        <tr><td>저장소</td><td>pnpm workspace</td><td>세 패키지를 한 저장소에서 관리하는 모노레포</td></tr>
+        <tr><td>계약</td><td>zod</td><td>메시지·설정 파일의 모양을 런타임에 검사</td></tr>
+        <tr><td>서버</td><td>Node.js + ws</td><td>WebSocket으로 방·경주를 운영하는 권위 서버</td></tr>
+        <tr><td>화면 UI</td><td>React</td><td>홈·대기실·HUD·결과 화면</td></tr>
+        <tr><td>3D</td><td>Three.js</td><td>하늘·도로·탈것·효과를 실시간 렌더링</td></tr>
+        <tr><td>소리</td><td>Web Audio API</td><td>음원 파일 없이 효과음·음악을 합성</td></tr>
+        <tr><td>개발·빌드</td><td>Vite, tsx</td><td>개발 서버와 번들링, TS 서버 실행</td></tr>
+        <tr><td>테스트</td><td>Vitest</td><td>규칙·통신의 단위·통합 테스트</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="run">직접 실행해 보기</h2>
+  <p>읽기 전에 한 번 띄워 보면 이후 내용이 훨씬 잘 들어옵니다. Node.js 24와 pnpm 11이 필요합니다.</p>
+  <figure class="code">
+    <figcaption>터미널 — 저장소 루트에서</figcaption>
+    <pre><code>pnpm install --frozen-lockfile
+pnpm dev</code></pre>
+  </figure>
+  <p>브라우저에서 <code>http://127.0.0.1:5273</code>을 열고 <strong>연습 시작</strong>을 눌러 보세요. 브라우저 탭을 두 개 열어 한쪽에서 방을 만들고 초대 링크로 다른 탭이 들어가면 멀티플레이도 확인할 수 있습니다.</p>
+
+  <h2 id="chapters">학습 순서</h2>
+  <p>게임을 실제로 만들 때 밟는 순서대로 배치했습니다. 앞 장의 개념을 뒤 장이 이어 쓰므로 처음에는 차례대로 읽기를 권합니다.</p>
+  <ol class="road">
+    <li data-tone="dawn" style="--i:1"><a href="01-planning.html"><span class="n">01</span><span class="t">기획 — 무엇을 만들지 정하기</span><span class="d">규칙·조작·코스를 정하고, 밸런스 수치를 코드 밖 JSON 설정으로 빼는 이유</span></a></li>
+    <li data-tone="dawn" style="--i:2"><a href="02-architecture.html"><span class="n">02</span><span class="t">구조 — 저장소와 역할 나누기</span><span class="d">모노레포, 서버·클라이언트·공유 패키지의 분업, 권위 서버 모델</span></a></li>
+    <li data-tone="blossom" style="--i:3"><a href="03-shared-contract.html"><span class="n">03</span><span class="t">공유 계약 — 양쪽이 같은 말을 쓰게</span><span class="d">통신 스키마, 설정 로더, 코스 수식과 (s, d) 좌표, 주행 물리</span></a></li>
+    <li data-tone="blossom" style="--i:4"><a href="04-server.html"><span class="n">04</span><span class="t">서버 — 경주의 심판 만들기</span><span class="d">WebSocket 연결, 방과 대기실, tick 루프, 충돌·슬립스트림·아이템, 순위</span></a></li>
+    <li data-tone="bamboo" style="--i:5"><a href="05-netcode.html"><span class="n">05</span><span class="t">넷코드 — 지연을 숨기는 기술</span><span class="d">세션과 시계 맞추기, 키 입력, 클라이언트 예측과 보간, 게임 루프</span></a></li>
+    <li data-tone="bamboo" style="--i:6"><a href="06-3d-world.html"><span class="n">06</span><span class="t">3D 세계 — Three.js로 하늘길 그리기</span><span class="d">장면·카메라, 2D 좌표를 3D로 옮기기, 도로 스윕, 하늘·산·풍경, 구간 팔레트</span></a></li>
+    <li data-tone="aurora" style="--i:7"><a href="07-racers-fx.html"><span class="n">07</span><span class="t">레이서와 효과 — 움직이는 것들</span><span class="d">코드로 만든 탈것, 파티클·셰이더, 후처리, 게임 상태를 렌더러에 넘기는 어댑터</span></a></li>
+    <li data-tone="aurora" style="--i:8"><a href="08-ui-audio.html"><span class="n">08</span><span class="t">UI와 소리 — 화면과 귀로 전하기</span><span class="d">React 화면 흐름, HUD·미니맵·설정, Web Audio 합성 효과음과 음악</span></a></li>
+    <li data-tone="aurora" style="--i:9"><a href="09-test-build.html"><span class="n">09</span><span class="t">테스트와 빌드 — 믿고 내보내기</span><span class="d">다인 경주 테스트, 타입 검사와 빌드, LAN에서 함께 플레이하기</span></a></li>
+  </ol>
+
+  <h2 id="how-to-read">이 사이트 읽는 법</h2>
+  <figure class="code">
+    <figcaption>apps/server/src/races/race.ts — 코드 발췌 위에는 항상 원본 파일 경로가 붙습니다</figcaption>
+    <pre><code><span class="c">// … 는 원본에서 생략한 부분입니다</span></code></pre>
+  </figure>
+  <div class="callout why"><span class="label">왜 이렇게 했나</span><p>설계 결정의 이유를 설명합니다. 코드를 외우는 것보다 이 상자를 이해하는 것이 중요합니다.</p></div>
+  <div class="callout tip"><span class="label">팁</span><p>초보자가 알아 두면 좋은 요령입니다.</p></div>
+  <div class="callout warn"><span class="label">주의</span><p>흔히 빠지는 함정입니다.</p></div>
+  <p>각 장 끝의 <strong>직접 해 보기</strong>는 코드를 조금 바꿔서 결과를 관찰하는 실습입니다. 바꾼 뒤에는 <code>git checkout -- .</code>으로 언제든 원래대로 되돌릴 수 있습니다.</p>
+</main>
+
+<nav class="pager" aria-label="이전/다음">
+  <a class="next" href="01-planning.html"><small>시작하기 →</small><span>01 기획</span></a>
+</nav>
+
+</body>
+</html>

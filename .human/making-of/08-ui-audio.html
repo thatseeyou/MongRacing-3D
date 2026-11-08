@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>08. UI와 소리 — 夢 Racing 3D 제작기</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-tone="aurora">
+
+<nav class="site-nav" aria-label="챕터">
+  <a class="brand" href="index.html">夢 Racing <span>3D</span> <small>제작기</small></a>
+  <ol>
+    <li><a href="01-planning.html">01 기획</a></li>
+    <li><a href="02-architecture.html">02 구조</a></li>
+    <li><a href="03-shared-contract.html">03 공유 계약</a></li>
+    <li><a href="04-server.html">04 서버</a></li>
+    <li><a href="05-netcode.html">05 넷코드</a></li>
+    <li><a href="06-3d-world.html">06 3D 세계</a></li>
+    <li><a href="07-racers-fx.html">07 레이서·효과</a></li>
+    <li><a href="08-ui-audio.html" aria-current="page">08 UI·소리</a></li>
+    <li><a href="09-test-build.html">09 테스트·빌드</a></li>
+    <li><a href="glossary.html">용어집</a></li>
+  </ol>
+</nav>
+
+<main>
+  <header class="chapter-hero">
+    <p class="kicker"><b>08</b> Chapter</p>
+    <h1>UI와 소리 — 화면과 귀로 전하기</h1>
+    <p class="lead">3D 장면 위에는 이름 입력, 대기실, 순위표, 속도계 같은 평범한 웹 화면이 겹쳐 있고, 귀로는 효과음·엔진음·음악이 흐릅니다. 이 장에서는 React가 맡는 화면과 Three.js가 맡는 캔버스를 어떻게 나눴는지, 그리고 음원 파일 하나 없이 Web Audio로 소리를 합성하는 방법을 살펴봅니다.</p>
+  </header>
+
+  <section class="learn">
+    <span class="label">이 장에서 배울 것</span>
+    <ul>
+      <li>React 앱이 시작되는 곳과 홈 → 대기실 → 경주 → 결과로 이어지는 화면 흐름</li>
+      <li>React(UI)와 Three.js(캔버스)의 역할 분담, 그리고 둘 사이로 데이터가 오가는 길</li>
+      <li><code>useRoom</code> 같은 커스텀 훅으로 화면 로직을 묶는 방법</li>
+      <li>HUD·미니맵·코스 선택기·설정 창이 실제로 어떻게 만들어졌는지</li>
+      <li>오실레이터와 게인 노드만으로 효과음·엔진음·5음계 음악을 만드는 법과 이벤트를 소리로 잇는 법</li>
+    </ul>
+  </section>
+
+  <h2 id="entry">시작점 — main.tsx</h2>
+  <p>웹 클라이언트의 첫 줄은 단 7줄짜리 파일입니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/main.tsx</figcaption>
+    <pre><code>import { createRoot } from 'react-dom/client';
+import { App } from './app/App';
+import './styles/base.css';
+import './styles/panels.css';
+import './styles/hud.css';
+
+createRoot(document.getElementById('root')!).render(&lt;App /&gt;);</code></pre>
+  </figure>
+  <p><code>index.html</code>에 있는 빈 <code>&lt;div id="root"&gt;</code>를 찾아 그 안에 <code>&lt;App /&gt;</code>을 그리라고 <a class="term" href="glossary.html#react">React</a>에게 부탁하는 것이 전부입니다. CSS 파일 세 개도 여기서 import합니다. 개발 서버 <a class="term" href="glossary.html#vite">Vite</a>가 이 import를 보고 스타일을 페이지에 넣어 줍니다.</p>
+  <div class="callout tip"><span class="label">팁</span><p><code>.tsx</code>는 TypeScript 안에 HTML처럼 생긴 문법(JSX)을 쓸 수 있는 파일입니다. <code>&lt;App /&gt;</code>은 “App이라는 <a class="term" href="glossary.html#component">컴포넌트</a> 함수를 불러 그 결과를 화면에 놓아라”라는 뜻입니다. 컴포넌트는 “데이터를 받아 화면 조각을 돌려주는 함수”라고 생각하면 됩니다.</p></div>
+
+  <h2 id="split">React와 Three.js — 누가 무엇을 그리나</h2>
+  <p>이 게임의 화면은 두 종류입니다. 하늘·도로·탈것이 있는 <strong>3D 캔버스</strong>는 Three.js가, 그 위에 뜨는 버튼·글자·패널은 React가 그립니다. 둘은 일하는 방식이 정반대입니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>React (UI)</th><th>Three.js (캔버스)</th></tr></thead>
+      <tbody>
+        <tr><td>방식</td><td>상태가 바뀌면 컴포넌트 함수를 다시 불러 바뀐 부분만 DOM에 반영</td><td>매 프레임 직접 객체를 움직이고 다시 그림</td></tr>
+        <tr><td>갱신 빈도</td><td>가끔 (버튼 클릭, 방 상태 변경, HUD 66ms)</td><td>매 프레임 (60Hz 이상)</td></tr>
+        <tr><td>잘하는 일</td><td>글자, 입력칸, 접근성, 레이아웃</td><td>수천 개의 삼각형, 조명, 파티클</td></tr>
+        <tr><td>이 게임의 파일</td><td><code>app/*</code>, <code>styles/*</code></td><td><code>render/*</code> (06·07장)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <figure class="diagram">
+    <svg viewBox="0 0 560 260" width="560" role="img" aria-label="맨 아래 3D 캔버스, 그 위 veil, 그 위 React UI, 맨 위 토스트와 설정 창이 겹친 층 구조">
+      <g fill="var(--paper)" stroke="var(--accent)" stroke-width="2">
+        <rect x="120" y="196" width="320" height="44" rx="10" fill="var(--accent-soft)"/>
+        <rect x="100" y="146" width="320" height="44" rx="10"/>
+        <rect x="80" y="96" width="320" height="44" rx="10"/>
+        <rect x="60" y="46" width="320" height="44" rx="10" stroke-dasharray="6 4"/>
+      </g>
+      <text x="280" y="223" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">.stage-host — Three.js 캔버스</text>
+      <text x="260" y="173" text-anchor="middle" fill="currentColor" font-size="13">.veil — 가장자리를 어둡게 하는 그라데이션</text>
+      <text x="240" y="123" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">React UI — topbar · 패널 · HUD</text>
+      <text x="220" y="73" text-anchor="middle" fill="currentColor" font-size="13">toast · 설정 dialog</text>
+      <text x="460" y="223" fill="currentColor" font-size="12" opacity=".75">GameViewport</text>
+      <text x="440" y="123" fill="currentColor" font-size="12" opacity=".75">App · RoomLayer</text>
+      <text x="400" y="73" fill="currentColor" font-size="12" opacity=".75">App</text>
+    </svg>
+    <figcaption>모든 층이 <code>position: absolute; inset: 0</code>으로 화면 전체를 덮고, 위층의 빈 곳은 클릭이 아래로 통과한다.</figcaption>
+  </figure>
+  <p><code>GameViewport</code>는 Three.js가 캔버스를 붙일 빈 <code>div</code> 하나만 React로 그리고, 그 안은 전혀 건드리지 않습니다. React 입장에서 캔버스는 “내가 관리하지 않는 상자”입니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/game/GameViewport.tsx</figcaption>
+    <pre><code>  return &lt;&gt;
+    &lt;div className="stage-host" ref={host} /&gt;
+    {failed &amp;&amp; &lt;div className="graphics-failure glass" role="alert"&gt;
+      &lt;h2&gt;3D 화면을 열 수 없어요&lt;/h2&gt;
+      &lt;p&gt;데스크톱 브라우저의 하드웨어 가속(WebGL 2)을 켜고 다시 시도해 주세요.&lt;/p&gt;
+      &lt;button className="primary" onClick={() =&gt; setAttempt(value =&gt; value + 1)}&gt;그래픽 다시 시도&lt;/button&gt;
+    &lt;/div&gt;}
+  &lt;/&gt;;</code></pre>
+  </figure>
+
+  <h3 id="data-paths">데이터가 오가는 세 갈래 길</h3>
+  <figure class="diagram">
+    <div class="flow vertical">
+      <div class="node">① 가끔 바뀌는 방 상태 → React<small>Session.subscribe / getView → useSyncExternalStore</small></div>
+      <div class="arrow">·</div>
+      <div class="node">② 자주 바뀌는 스냅샷 → 3D<small>runtime이 매 프레임 session.snapshot을 직접 읽음</small></div>
+      <div class="arrow">·</div>
+      <div class="node">③ 숫자 HUD → React<small>runtime이 66ms마다 onHud(hud) → setHud</small></div>
+    </div>
+    <figcaption>React는 ①과 ③만 받는다. 1초에 15번 오는 스냅샷이 React를 다시 그리게 하지 않는 것이 핵심.</figcaption>
+  </figure>
+  <p>①번 길의 입구는 <code>Session</code>의 작은 구독 장치입니다(<a href="05-netcode.html">05 넷코드</a>).</p>
+  <figure class="code">
+    <figcaption>apps/web/src/net/session.ts</figcaption>
+    <pre><code>  getView = () =&gt; this.view;
+  subscribe = (listener: () =&gt; void) =&gt; {
+    this.listeners.add(listener);
+    return () =&gt; { this.listeners.delete(listener); };
+  };
+
+  private update(patch: Partial&lt;SessionView&gt;) {
+    this.view = { ...this.view, ...patch };
+    this.listeners.forEach((listener) =&gt; listener());
+  }</code></pre>
+  </figure>
+  <p>React 18의 <code>useSyncExternalStore(subscribe, getView)</code>는 “React 바깥에 있는 저장소”를 안전하게 구독하는 공식 <a class="term" href="glossary.html#hook">훅</a>입니다. 저장소가 알림을 보내면 <code>getView()</code>를 다시 불러, 돌려받은 객체가 이전과 <strong>다른 객체</strong>일 때만 다시 그립니다. 그래서 <code>update()</code>는 기존 객체를 고치지 않고 <code>{ ...this.view, ...patch }</code>로 새 객체를 만듭니다.</p>
+  <p>③번 길은 게임 루프 안의 한 줄입니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/game/runtime.ts</figcaption>
+    <pre><code>    if (performance.now() - this.hudAt &gt;= 66) { this.hudAt = performance.now(); props.onHud(hud); }</code></pre>
+  </figure>
+  <div class="callout why"><span class="label">왜 이렇게 했나</span><p>React는 “상태가 바뀌면 다시 그린다”는 단순함이 장점이지만, 1초에 60번 다시 그리면 그 비교 비용이 3D 렌더링과 같은 프레임 예산을 나눠 먹습니다. 그래서 매 프레임 바뀌는 것은 React 밖(Three.js)에, 사람이 읽는 숫자는 15Hz로 줄여 React에 맡겼습니다. 두 세계가 서로의 내부를 모르고 <code>Session</code>과 <code>onHud</code> 콜백이라는 좁은 입구로만 이어지는 것도 <a class="term" href="glossary.html#coupling">결합</a>을 낮추는 장치입니다.</p></div>
+
+  <h2 id="flow">화면 흐름 — 홈 → 대기실 → 경주 → 결과</h2>
+  <p>어떤 화면을 띄울지는 서버가 보내 준 방 상태의 <code>phase</code> 하나로 정해집니다. 클라이언트가 “지금 결과 화면으로 가자”고 스스로 판단하지 않습니다. 방이 아예 없으면 홈 화면입니다.</p>
+  <figure class="diagram">
+    <div class="flow">
+      <div class="node">홈<small>room 없음</small></div>
+      <div class="arrow">→</div>
+      <div class="node">대기실<small>LOBBY</small></div>
+      <div class="arrow">→</div>
+      <div class="node">로딩<small>LOADING</small></div>
+      <div class="arrow">→</div>
+      <div class="node">카운트다운<small>COUNTDOWN</small></div>
+      <div class="arrow">→</div>
+      <div class="node">경주<small>RACING</small></div>
+      <div class="arrow">→</div>
+      <div class="node">결과<small>RESULTS</small></div>
+      <div class="arrow">↺</div>
+      <div class="node">대기실<small>LOBBY</small></div>
+    </div>
+    <figcaption>phase는 <code>packages/shared/src/primitives.ts</code>의 <code>PhaseSchema</code>에 정의된 6가지(나머지 하나는 CLOSED).</figcaption>
+  </figure>
+  <figure class="code">
+    <figcaption>apps/web/src/app/App.tsx</figcaption>
+    <pre><code>export function App() {
+  const control = useRoom();
+  useAudio();
+  const { session, view, room, settings, setSettings, setHud, setRendererReady, setRendererFailed, leave, busy } = control;
+  const invitation = location.pathname.startsWith('/r/');
+  return &lt;div className={`app phase-${room?.phase?.toLowerCase() ?? 'home'}`}&gt;
+    &lt;GameViewport session={session} settings={settings} onSettings={() =&gt; setSettings(v =&gt; !v)} onReady={setRendererReady} onFailure={setRendererFailed} onHud={setHud} /&gt;
+    &lt;div className="veil" aria-hidden="true" /&gt;
+    <span class="c">// … (topbar)</span>
+    {!room ? &lt;Home pending={view.pending || view.connection === 'connecting'} invitation={invitation} invitationInfo={view.invitation}
+      onCreate={(nickname, vehicle) =&gt; { rememberName(nickname); void (invitation ? session.join(nickname, vehicle) : session.create(nickname, vehicle)); }} /&gt;
+      : &lt;RoomLayer control={control} /&gt;}
+    <span class="c">// … (오류 toast, 설정 창, 작은 화면 안내)</span></code></pre>
+  </figure>
+  <p><code>App</code>은 <code>GameViewport</code>를 <strong>항상</strong> 그립니다. 그래서 홈 화면에서도 뒤에 3D 하늘길이 흐르고(첫 번째 코스가 배경), 방에 들어가면 같은 캔버스가 대기실의 출발선, 경주, 결과 화면으로 자연스럽게 이어집니다. 화면을 바꿀 때마다 3D 장면을 새로 만들지 않으니 끊김도 없습니다.</p>
+  <p>바깥 <code>div</code>의 클래스 <code>phase-racing</code>, <code>phase-lobby</code> 같은 이름도 눈여겨보세요. CSS는 이 클래스만 보고 “경주 중이면 상단 바를 숨긴다” 같은 일을 처리합니다(뒤의 <a href="#styles">CSS 구성</a> 참고).</p>
+  <figure class="code">
+    <figcaption>apps/web/src/app/App.tsx</figcaption>
+    <pre><code>function RoomLayer({ control }: { control: RoomController }) {
+  const { session, view, room, hud, setSettings, rendererReady, busy, connected, active, action, start, restart } = control;
+  const [waitingResult, setWaitingResult] = useState(false);
+  useEffect(() =&gt; { if (room?.phase !== 'RESULTS') setWaitingResult(false); }, [room?.phase]);
+  if (!room) return null;
+  const host = room.hostMemberId === session.memberId;
+  const waiting = room.members.find(m =&gt; m.memberId === session.memberId)?.seatState === 'waiting';
+  const command = (name: string, payload: unknown = {}, race = false) =&gt; void action(() =&gt; session.command(name, payload, race));
+  const course = courseInfo(room.courseId);
+  return &lt;&gt;
+    {room.phase === 'LOBBY' &amp;&amp; &lt;&gt;&lt;div className="course-title"&gt;&lt;span className="eyebrow"&gt;{course.eyebrow}&lt;/span&gt;&lt;h1&gt;{course.name}&lt;/h1&gt;&lt;p&gt;{course.summary}&lt;/p&gt;&lt;p className="route"&gt;{course.route}&lt;/p&gt;&lt;/div&gt;
+      &lt;Lobby room={room} memberId={session.memberId} pending={busy || !connected} ready={rendererReady} onStart={() =&gt; void action(start)}
+        onReady={ready =&gt; command('member.ready', { ready })} onUpdate={(nickname, vehicleId) =&gt; command('member.update', { nickname, vehicleId })}
+        onKick={targetMemberId =&gt; command('member.kick', { targetMemberId })} onCourse={courseId =&gt; command('room.course', { courseId })} /&gt;&lt;/&gt;}
+    {room.phase === 'LOADING' &amp;&amp; &lt;div className="center glass" role="status"&gt;&lt;span className="eyebrow"&gt;PREPARING YOUR DREAM&lt;/span&gt;&lt;h2&gt;{course.name} · 꿈길을 펼치는 중…&lt;/h2&gt;
+      &lt;ul className="loading"&gt;{room.members.map(m =&gt; &lt;li key={m.memberId}&gt;{m.nickname} · {room.raceContext?.loadedIds.includes(m.memberId) ? '준비 완료' : '준비 중'}&lt;/li&gt;)}&lt;/ul&gt;&lt;/div&gt;}
+    {room.phase === 'COUNTDOWN' &amp;&amp; !waiting &amp;&amp; &lt;Countdown value={hud.countdown} /&gt;}
+    {active &amp;&amp; !waiting &amp;&amp; room.phase === 'RACING' &amp;&amp; &lt;RaceHud hud={hud} courseId={room.courseId} onSettings={() =&gt; setSettings(true)} /&gt;}
+    <span class="c">// … (결과, 다음 판 대기, 연습 종료 버튼, CLOSED, 재연결 안내)</span></code></pre>
+  </figure>
+  <p><code>RoomLayer</code>는 phase별로 필요한 화면 조각을 고릅니다. 버튼들은 모두 <code>session.command(...)</code>로 이어지는데, 예를 들어 방장이 코스를 고르면 <code>room.course</code> 명령이 가고, 서버가 바꾼 <code>RoomState.courseId</code>가 돌아오면 그때 화면의 코스 제목과 3D 코스(<code>DreamScene.setCourse</code>)가 함께 바뀝니다. 버튼을 누른 쪽도 서버의 확인을 거친 뒤에야 바뀐다는 점이 권위 서버 구조답습니다.</p>
+
+  <h2 id="useroom">useRoom — 화면 로직을 담은 커스텀 훅</h2>
+  <p>React에서 <code>use</code>로 시작하는 함수를 훅이라고 부릅니다. 훅은 컴포넌트 안에서만 부를 수 있고, 상태(<code>useState</code>)나 부수 효과(<code>useEffect</code>)를 가질 수 있습니다. <code>useRoom</code>은 여러 작은 훅을 묶어 “방 하나를 다루는 데 필요한 모든 것”을 한 객체로 돌려줍니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/app/useRoom.ts</figcaption>
+    <pre><code>export function useRoom() {
+  const [session] = useState(() =&gt; new Session());
+  const view = useSyncExternalStore(session.subscribe, session.getView);
+  const [hud, setHud] = useState(emptyHud);
+  const [rendererReady, setRendererReady] = useState(false);
+  const [rendererFailed, setRendererFailed] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const room = view.room;
+  const connected = view.connection === 'connected';
+  const active = room?.phase === 'RACING' || room?.phase === 'COUNTDOWN';
+  useSessionLifecycle(session, active);
+  useLoading(session, rendererReady, rendererFailed);
+  useDistinctDefaultName(session);
+  const action = async (task: () =&gt; Promise&lt;void&gt;) =&gt; {
+    setBusy(true); session.clearError();
+    try { await task(); } catch (error) { session.report(error); }
+    finally { setBusy(false); }
+  };
+  const start = async () =&gt; {
+    const solo = session.getView().room?.members.length === 1;
+    if (solo) await session.command('member.ready', { ready: true });
+    await session.command('room.start', { mode: solo ? 'practice' : 'race' });
+  };
+  <span class="c">// …</span></code></pre>
+  </figure>
+  <ul>
+    <li><code>useState(() =&gt; new Session())</code> — 함수를 넘기면 첫 렌더링 때 한 번만 실행됩니다. 다시 그릴 때마다 세션이 새로 생기면 안 되기 때문입니다.</li>
+    <li><code>useSessionLifecycle</code> — 처음에 <code>session.restore()</code>로 새로고침 전의 접속 정보를 되살리고, 브라우저 뒤로 가기(<code>popstate</code>)와 창 닫기(<code>beforeunload</code>)에서 경주 중이면 정말 나갈지 묻습니다.</li>
+    <li><code>useLoading</code> — 아래에서 봅니다.</li>
+    <li><code>useDistinctDefaultName</code> — 같은 방에 기본 이름이 겹치면 다른 기본 이름으로 바꿔 서버에 알립니다(<code>names.ts</code>).</li>
+    <li><code>start</code> — 혼자면 스스로 준비 완료를 보내고 <code>practice</code> 모드로, 여럿이면 <code>race</code> 모드로 시작합니다.</li>
+  </ul>
+  <figure class="code">
+    <figcaption>apps/web/src/app/useRoom.ts</figcaption>
+    <pre><code>function useLoading(session: Session, rendererReady: boolean, rendererFailed: boolean) {
+  const view = useSyncExternalStore(session.subscribe, session.getView);
+  const loadedRace = useRef('');
+  useEffect(() =&gt; {
+    const context = view.room?.raceContext;
+    if (view.room?.phase !== 'LOADING') { loadedRace.current = ''; return; }
+    if ((!rendererReady &amp;&amp; !rendererFailed) || view.connection !== 'connected' || !context || loadedRace.current === context.raceId) return;
+    loadedRace.current = context.raceId;
+    const versions = { configVersion: CONFIG_VERSION, courseVersion: COURSES[context.courseId].courseVersion, assetManifestHash: ASSET_MANIFEST_HASH };
+    const matches = Object.entries(versions).every(([key, value]) =&gt; context[key as keyof typeof versions] === value);
+    const task = rendererFailed ? session.command('member.loadFailed', { reason: 'ASSET_DECODE' }, true) : matches ? session.command('member.loaded', versions, true)
+      : session.command('member.loadFailed', { reason: 'VERSION_MISMATCH' }, true);
+    void task.catch((error) =&gt; session.report(error));
+  }, [view.room, view.connection, rendererReady, rendererFailed, session]);
+}</code></pre>
+  </figure>
+  <p>LOADING 단계에서 클라이언트는 자기가 가진 설정 버전·코스 버전·에셋 해시가 서버가 알려 준 <code>raceContext</code>와 같은지 비교해 <code>member.loaded</code> 또는 <code>member.loadFailed</code>를 보냅니다. 3D 그래픽 준비가 끝나야(<code>rendererReady</code>) 보내고, 그래픽을 만들 수 없으면 <code>ASSET_DECODE</code> 사유로 실패를 알립니다. 검사는 양쪽에서 합니다. 서버의 <code>apps/server/src/rooms/room.ts</code>도 <code>member.loaded</code>에 실려 온 세 값을 자기 <code>raceContext</code>와 다시 비교해, 다르면 방을 대기실로 되돌립니다. 모두의 <code>member.loaded</code>가 모여야 서버가 카운트다운을 시작합니다. 버전이 다른 클라이언트가 섞이면 같은 코스를 다르게 그리게 되니 여기서 막습니다.</p>
+
+  <h2 id="parts">화면 부품들</h2>
+  <h3 id="panels">panels.tsx — 홈·대기실·결과</h3>
+  <p><code>Home</code>은 이름 입력과 탈것 선택, <code>Lobby</code>는 코스 선택·초대 링크·참가자 목록·준비 버튼, <code>Result</code>는 순위와 기록을 보여 줍니다. 대부분 평범한 React 폼이지만 작은 요령이 하나 있습니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/app/panels.tsx</figcaption>
+    <pre><code>// Each glyph sits in a fixed-width cell so proportional fonts cannot change the clock width.
+export function TimeText({ ms }: { ms: number }) {
+  return &lt;span className="time-text"&gt;{[...formatTime(ms)].map((c, i) =&gt; &lt;span key={i} className={/\d/.test(c) ? 'digit' : 'sep'}&gt;{c}&lt;/span&gt;)}&lt;/span&gt;;
+}</code></pre>
+  </figure>
+  <p>대부분의 글꼴은 숫자마다 폭이 달라서 경주 시간이 <code>01:11.11</code>에서 <code>01:18.88</code>로 바뀔 때 글자 전체가 좌우로 흔들립니다. 글자 하나하나를 고정 폭 칸에 넣으면 시계가 제자리에 머뭅니다.</p>
+
+  <h3 id="hud">RaceHud.tsx — 경주 중 HUD</h3>
+  <p>HUD는 <code>game/frame.ts</code>가 만든 <code>Hud</code> 객체 하나만 받아 그립니다. 순위, 진행 막대(구간 경계 표시 포함), 경주 시간, 속도계, 아이템 슬롯, 미니맵, 효과 배지, 알림이 모두 이 객체에서 나옵니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/app/RaceHud.tsx</figcaption>
+    <pre><code>function Speedometer({ speed, boosted }: { speed: number; boosted: boolean }) {
+  const kmh = Math.round(speed * 3.6 * 2.5), ratio = Math.min(1, speed / (BALANCE.movement.baseSpeedMps * BALANCE.items.wind.speedMultiplier));
+  const arc = 2 * Math.PI * 52 * 0.75;
+  return &lt;div className={`speedometer glass ${boosted ? 'boosted' : ''}`} aria-label={`속도 ${kmh}`}&gt;
+    &lt;svg viewBox="0 0 120 120"&gt;&lt;circle cx="60" cy="60" r="52" className="track" strokeDasharray={`${arc} 999`} /&gt;
+      &lt;circle cx="60" cy="60" r="52" className="value" strokeDasharray={`${arc * ratio} 999`} /&gt;&lt;/svg&gt;
+    &lt;strong&gt;{kmh}&lt;/strong&gt;&lt;small&gt;DREAM KM/H&lt;/small&gt;
+  &lt;/div&gt;;
+}
+<span class="c">// …</span>
+function Ranking({ hud }: { hud: Hud }) {
+  const [expanded, setExpanded] = useState(false);
+  const standings = [...hud.standings].sort((a, b) =&gt; a.liveOrder - b.liveOrder);
+  const shown = expanded ? standings : standings.filter(p =&gt; Math.abs(p.liveOrder - hud.rank) &lt;= 1);</code></pre>
+  </figure>
+  <ul>
+    <li>속도계는 SVG 원의 <code>strokeDasharray</code>로 원의 3/4만 그리고, 그중 속도 비율만큼 금색으로 채웁니다. 표시 숫자는 실제 m/s × 3.6에 2.5를 더 곱한 “DREAM KM/H”입니다. 12m/s 순항이 43km/h로 보이면 밋밋하니 체감 속도를 과장한 것입니다.</li>
+    <li>순위표는 기본으로 내 앞뒤 한 명씩만 보여 주고, “전체 순위 +”를 누르면 펼칩니다. 8명 전체를 늘 띄우면 화면 오른쪽이 가려지기 때문입니다.</li>
+  </ul>
+
+  <h3 id="minimap">Minimap.tsx — SVG로 그린 코스 지도</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/app/Minimap.tsx</figcaption>
+    <pre><code>// Mirrored x matches the 3D view (+d on the right); forward runs up the map.
+const projector = (road: CourseSampler) =&gt; (s: number, d: number) =&gt; { const p = road.worldAt(s, d); return { x: -p.x, y: -p.z }; };
+
+function outline(road: CourseSampler) {
+  const project = projector(road), pad = 40;
+  const samples = Array.from({ length: 91 }, (_, i) =&gt; project((i / 90) * road.lengthM, 0));
+  const xs = samples.map(p =&gt; p.x), ys = samples.map(p =&gt; p.y);
+  return { project, finish: samples.at(-1)!,
+    box: { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 },
+    path: samples.map((p, i) =&gt; `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') };
+}</code></pre>
+  </figure>
+  <p>코스 중앙선을 91개 점으로 샘플링해 SVG <code>path</code>로 잇고, 레이서는 <code>(s, d)</code>를 같은 방식으로 투영한 점으로 찍습니다. 공유 패키지의 <code>worldAt</code>이 돌려주는 x를 뒤집는(<code>-p.x</code>) 이유는 3D 화면과 맞추기 위해서입니다. 3D 화면은 +d가 화면 오른쪽에 오도록 공유 x를 반전하므로(<a href="06-3d-world.html">06 3D 세계</a>), 미니맵도 같은 쪽으로 뒤집어야 “오른쪽으로 꺾는 길”이 지도에서도 오른쪽으로 꺾입니다. 코스 모양 계산은 <code>useMemo</code>로 코스가 바뀔 때만 다시 합니다.</p>
+
+  <h3 id="courses">courses.tsx — 코스 문구·구간 이름·코스 선택기</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/app/courses.tsx</figcaption>
+    <pre><code>import { COURSE_IDS, COURSES, type CourseId } from '@mong-racing/shared';
+
+export const sectionNames: Record&lt;string, string&gt; = {
+  village: '그림 마을', 'flower-bridge': '꽃다리', bamboo: '대나무숲', 'cloud-garden': '구름 정원',
+  'maple-pass': '단풍 고개', 'moonlit-lake': '달빛 호수',
+};
+
+const blurbs: Record&lt;CourseId, { eyebrow: string; feel: string }&gt; = {
+  'cloud-road': { eyebrow: 'CLOUD ROAD', feel: '구름 위 한 폭의 길 · 균형 잡힌 기본 코스' },
+  'bamboo-pass': { eyebrow: 'BAMBOO PASS', feel: '좁고 굽은 고갯길 · 브레이크가 실력' },
+  'moon-lake': { eyebrow: 'MOON LAKE', feel: '넓고 빠른 밤 호숫길 · 슬립스트림 승부' },
+};
+
+export const courseInfo = (id: CourseId) =&gt; {
+  const course = COURSES[id];
+  return { ...blurbs[id], name: course.displayName, lengthM: course.lengthM,
+    route: course.sections.map(section =&gt; sectionNames[section.id]).join(' → '),
+    summary: `${course.lengthM.toLocaleString()}m · ${course.sections.length}개의 꿈 구간 · ${course.pickupGateDistancesM.length}개의 두루마리` };
+};
+
+export function CoursePicker({ value, editable, onChange }: { value: CourseId; editable: boolean; onChange: (id: CourseId) =&gt; void }) {
+  return &lt;div className="course-picker" role="radiogroup" aria-label="코스 선택"&gt;{COURSE_IDS.map(id =&gt; {
+    const info = courseInfo(id);
+    return &lt;button key={id} role="radio" aria-checked={id === value} className={id === value ? 'selected' : ''}
+      disabled={!editable &amp;&amp; id !== value} onClick={() =&gt; editable &amp;&amp; onChange(id)}&gt;
+      &lt;strong&gt;{info.name}&lt;/strong&gt;&lt;small&gt;{info.lengthM.toLocaleString()}m · {info.feel}&lt;/small&gt;&lt;/button&gt;;
+  })}&lt;/div&gt;;
+}</code></pre>
+  </figure>
+  <p>코스 길이·구간 목록·두루마리(아이템 게이트) 수 같은 <strong>사실</strong>은 공유 설정의 <code>COURSES</code>에서 가져오고, 화면에만 필요한 <strong>문구</strong>(영문 머리말, 한 줄 느낌, 구간의 한국어 이름)만 이 파일이 갖습니다. 코스 길이를 바꾸면 대기실 문구가 저절로 따라 바뀌는 구조입니다. 구간 id(<code>village</code>, <code>maple-pass</code> 등)는 3D 쪽 팔레트·풍경·고저에서도 키로 쓰이므로, 새 구간을 추가하면 여기 <code>sectionNames</code>에도 이름을 넣어야 합니다.</p>
+  <p><code>CoursePicker</code>는 방장에게만 고를 수 있게 열리고(<code>editable</code>), 다른 사람에게는 선택된 코스만 또렷하고 나머지는 흐리게 보입니다. 접근성을 위해 버튼 묶음에 <code>role="radiogroup"</code>, 각 버튼에 <code>role="radio"</code>와 <code>aria-checked</code>를 붙였습니다.</p>
+
+  <h3 id="vehicles">vehicles.tsx와 names.ts</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/app/vehicles.tsx</figcaption>
+    <pre><code>let cache: Record&lt;VehicleId, string&gt; | null = null;
+const listeners = new Set&lt;() =&gt; void&gt;();
+function requestThumbnails() {
+  if (cache) return;
+  try { cache = renderVehicleThumbnails(ids, '#ff5a5f'); } catch { cache = {} as Record&lt;VehicleId, string&gt;; }
+  listeners.forEach(l =&gt; l());
+}</code></pre>
+  </figure>
+  <p>탈것 선택 버튼의 그림은 이미지 파일이 아닙니다. <code>render/thumbnails.ts</code>가 실제 게임과 같은 3D 모델을 작은 WebGL 렌더러로 한 번 찍어 PNG data URL 문자열로 만들고, 모듈 수준 변수 <code>cache</code>에 넣어 모든 컴포넌트가 나눠 씁니다. <code>useThumbnails</code>는 <code>setTimeout(…, 0)</code>으로 첫 화면을 그린 다음에 찍기 시작해, 3D 렌더링 비용이 첫 화면을 늦추지 않게 합니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/app/names.ts</figcaption>
+    <pre><code>// Default names are never stored, so they cannot follow a player into another room and collide there.
+export function savedName(): string | null {
+  const name = localStorage.getItem(KEY);
+  return name &amp;&amp; !isDefaultName(name) ? name : null;
+}
+
+export function rememberName(name: string) {
+  if (isDefaultName(name)) localStorage.removeItem(KEY); else localStorage.setItem(KEY, name);
+}
+<span class="c">// …</span>
+// Later joiners yield to earlier ones, so every member converges on a distinct default name.
+export function uniqueDefaultName(room: RoomState, self: MemberView): string | null {
+  if (!isDefaultName(self.nickname)) return null;
+  const taken = new Set(room.members.filter(m =&gt; m.joinedOrder &lt; self.joinedOrder).map(m =&gt; m.nickname));
+  if (!taken.has(self.nickname)) return null;
+  const order = shuffledNames(room.roomId);
+  for (let i = 0; i &lt; order.length; i++) {
+    const name = order[(self.displayNumber - 1 + i) % order.length]!;
+    if (!taken.has(name)) return name;
+  }
+  return null;
+}</code></pre>
+  </figure>
+  <p>“구름 타는 여우” 같은 기본 이름 8개는 방 id를 씨앗(seed)으로 섞습니다. 같은 방이면 모든 클라이언트가 같은 순서를 얻으므로, 서로 통신하지 않고도 “나중에 들어온 사람이 다음 이름으로 양보한다”는 규칙에 모두가 같은 답을 냅니다. 기본 이름은 <code>localStorage</code>에 저장하지 않아(주석 참고) 다른 방에 들고 가서 또 겹치는 일을 막습니다.</p>
+
+  <h2 id="settings">설정 창과 preferences — 아주 작은 저장소</h2>
+  <figure class="code">
+    <figcaption>apps/web/src/settings/preferences.ts</figcaption>
+    <pre><code>import { useSyncExternalStore } from 'react';
+export type Preferences = { quality: 'standard' | 'low'; reducedMotion: boolean; master: number; music: number; effects: number; muted: boolean };
+const key = 'mong-racing:preferences';
+const defaults: Preferences = { quality: 'standard', reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, master: 0.6, music: 0.35, effects: 0.65, muted: false };
+function read(): Preferences {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const volume = (name: 'master' | 'music' | 'effects') =&gt; typeof data[name] === 'number' ? Math.max(0, Math.min(1, data[name])) : defaults[name];
+    return { quality: data.quality === 'low' ? 'low' : 'standard', reducedMotion: typeof data.reducedMotion === 'boolean' ? data.reducedMotion : defaults.reducedMotion,
+      muted: data.muted === true, master: volume('master'), music: volume('music'), effects: volume('effects') };
+  } catch { return defaults; }
+}
+let value = read();
+const listeners = new Set&lt;() =&gt; void&gt;();
+export const preferences = {
+  get: () =&gt; value,
+  subscribe: (listener: () =&gt; void) =&gt; { listeners.add(listener); return () =&gt; { listeners.delete(listener); }; },
+  set: (patch: Partial&lt;Preferences&gt;) =&gt; {
+    value = { ...value, ...patch }; try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Private storage may be unavailable. */ }
+    listeners.forEach(listener =&gt; listener());
+  },
+};
+export const usePreferences = () =&gt; useSyncExternalStore(preferences.subscribe, preferences.get);
+export function renderResolution(width = 1920, height = 1080, dpr = devicePixelRatio) {
+  const low = preferences.get().quality === 'low';
+  return Math.min(dpr, low ? 1 : 1.5, Math.sqrt((low ? 2_100_000 : 3_200_000) / (width * height)));
+}</code></pre>
+  </figure>
+  <p><code>preferences</code>는 <code>get</code> · <code>subscribe</code> · <code>set</code> 세 함수만 가진 저장소입니다. <code>Session</code>과 같은 모양이라 React에서는 <code>usePreferences()</code>(역시 <code>useSyncExternalStore</code>)로 읽고, React가 아닌 코드도 <code>subscribe</code>로 변화를 들을 수 있습니다.</p>
+  <ul>
+    <li><strong>읽을 때 검증</strong> — <code>localStorage</code>의 값은 사용자가 고칠 수도, 예전 형식일 수도 있으므로 <code>read()</code>가 음량은 0~1로 자르고, 모르는 값은 기본값으로 돌립니다.</li>
+    <li><strong>누가 듣나</strong> — 오디오 믹서는 음량·음소거가 바뀌면 게인을 조절하고, 게임 런타임은 그림 품질이 바뀌면 3D 장면의 품질과 해상도(<code>renderResolution</code>)를 바꿉니다. 설정 창은 값을 바꾸기만 하고 누가 듣는지 모릅니다.</li>
+    <li><code>renderResolution</code>은 기기 픽셀 비율과 품질 상한(표준 1.5, 낮음 1), 그리고 총 픽셀 수 상한(표준 320만, 낮음 210만) 중 가장 작은 값을 고릅니다. 4K 모니터에서 GPU가 버거워지지 않게 하는 장치입니다.</li>
+  </ul>
+  <div class="callout warn"><span class="label">주의</span><p>“움직임 줄이기”(<code>reducedMotion</code>)는 기본값을 운영체제의 <code>prefers-reduced-motion</code> 설정에서 가져와 저장까지 하지만, 현재 코드에서 이 값을 읽는 곳은 설정 창 자신뿐입니다. 이 값으로 카메라 흔들림 같은 연출을 줄이려면 렌더러 쪽에서 구독을 추가해야 합니다.</p></div>
+  <figure class="code">
+    <figcaption>apps/web/src/app/Settings.tsx</figcaption>
+    <pre><code>export function Settings({ onClose }: { onClose: () =&gt; void }) {
+  const dialog = useRef&lt;HTMLDialogElement&gt;(null), settings = usePreferences();
+  useEffect(() =&gt; { const focus = document.activeElement as HTMLElement | null; dialog.current?.showModal(); return () =&gt; focus?.focus(); }, []);
+  return &lt;dialog ref={dialog} className="settings-dialog" aria-labelledby="settings-title" onKeyDown={keepDialogFocus} onCancel={e =&gt; { e.preventDefault(); onClose(); }}&gt;
+    <span class="c">// …</span></code></pre>
+  </figure>
+  <p>설정 창은 HTML 기본 요소 <code>&lt;dialog&gt;</code>의 <code>showModal()</code>을 씁니다. 뒤 화면 클릭 막기, ESC로 닫기(<code>onCancel</code>), 배경 흐리게(<code>::backdrop</code>)를 브라우저가 해 줍니다. 닫힐 때는 열기 전에 포커스가 있던 요소로 포커스를 돌려주고, Tab 키가 창 밖으로 나가지 않게 <code>keepDialogFocus</code>가 붙잡습니다. 키보드만으로 게임하는 사람을 위한 배려입니다. 설정 창이 열려 있으면 게임 루프가 키 입력을 막지만(<a href="05-netcode.html">05 넷코드</a>), 서버의 경주는 계속 진행됩니다.</p>
+
+  <h2 id="styles">CSS 구성 — styles/*.css</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>파일</th><th>담당</th></tr></thead>
+      <tbody>
+        <tr><td><code>base.css</code></td><td>색 변수(<code>:root</code>), 전체 화면 층 배치, 유리 패널(<code>.glass</code>), 버튼·입력칸, 상단 바, 오류 toast, 설정 창, 작은 화면 안내, 고정 폭 시계</td></tr>
+        <tr><td><code>panels.css</code></td><td>홈·대기실·코스 제목·로딩·카운트다운·결과 패널, 코스 선택기, 좁은 창용 배치</td></tr>
+        <tr><td><code>hud.css</code></td><td>경주 HUD: 순위·진행 막대·시계·순위표·속도계·아이템 구슬·미니맵·효과 배지·알림</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <figure class="code">
+    <figcaption>apps/web/src/styles/base.css</figcaption>
+    <pre><code>.app { position: fixed; inset: 0; }
+.stage-host { position: absolute; inset: 0; }
+.stage-host canvas { display: block; width: 100%; height: 100%; }
+<span class="c">/* … */</span>
+.topbar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: max(18px, env(safe-area-inset-top)) 28px 0; pointer-events: none; z-index: 5; }
+.topbar &gt; * { pointer-events: auto; }
+<span class="c">/* … */</span>
+.phase-racing .topbar { opacity: 0; pointer-events: none; }</code></pre>
+  </figure>
+  <figure class="code">
+    <figcaption>apps/web/src/styles/hud.css</figcaption>
+    <pre><code>.race-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
+.race-hud button { pointer-events: auto; }</code></pre>
+  </figure>
+  <p>여기서 가장 중요한 속성은 <code>pointer-events</code>입니다. HUD와 상단 바는 화면 전체를 덮는 투명한 층이라, 그대로 두면 아래 캔버스나 다른 패널로 가야 할 클릭을 가로챕니다. 층 자체는 <code>pointer-events: none</code>으로 클릭을 통과시키고, 실제 버튼만 <code>auto</code>로 되살립니다. 그리고 <code>.phase-racing .topbar</code>처럼 <code>App</code>이 붙인 phase 클래스로 경주 중 상단 바를 숨깁니다. React 코드에 조건문을 하나 더 쓰는 대신 CSS에 맡긴 것입니다.</p>
+  <div class="callout tip"><span class="label">팁</span><p><code>.glass</code>의 <code>backdrop-filter: blur(...)</code>는 요소 <em>뒤에 있는</em> 화면을 흐리게 합니다. 3D 하늘이 패널 너머로 은은하게 비치는 “유리” 느낌이 이 한 줄에서 나옵니다. 숫자가 많은 HUD에는 <code>font-variant-numeric: tabular-nums</code>를 줘서 숫자 폭을 고르게 맞췄습니다.</p></div>
+
+  <h2 id="audio">소리 — 음원 파일 없이 합성하기</h2>
+  <p>이 게임에는 <code>.mp3</code>나 <code>.wav</code> 파일이 하나도 없습니다. 모든 소리는 브라우저의 <a class="term" href="glossary.html#webaudio">Web Audio API</a>로 그 자리에서 만듭니다. 내려받을 파일이 없으니 로딩이 빠르고, 속도에 따라 엔진음 높이를 바꾸는 것처럼 소리를 실시간으로 조절하기도 쉽습니다.</p>
+  <p>Web Audio는 소리 부품(노드)을 선으로 잇는 방식입니다. 기타 → 이펙터 → 앰프 → 스피커를 케이블로 잇는 것과 같습니다. 이 게임의 배선은 다음과 같습니다.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 640 250" width="640" role="img" aria-label="효과음, 엔진음, 음악 노드가 각각 effects 버스와 music 버스로 모이고 master 게인을 거쳐 스피커로 가는 배선도">
+      <defs>
+        <marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <g fill="var(--paper)" stroke="var(--accent)" stroke-width="2">
+        <rect x="10" y="20" width="170" height="48" rx="10"/>
+        <rect x="10" y="90" width="170" height="48" rx="10"/>
+        <rect x="10" y="170" width="170" height="48" rx="10"/>
+        <rect x="250" y="55" width="120" height="48" rx="10" fill="var(--accent-soft)"/>
+        <rect x="250" y="170" width="120" height="48" rx="10" fill="var(--accent-soft)"/>
+        <rect x="430" y="110" width="90" height="48" rx="10" fill="var(--accent-soft)"/>
+        <rect x="560" y="110" width="70" height="48" rx="10"/>
+      </g>
+      <text x="95" y="41" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">효과음 tone · whoosh</text>
+      <text x="95" y="58" text-anchor="middle" fill="currentColor" font-size="11" opacity=".75">osc/noise → env gain</text>
+      <text x="95" y="111" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">엔진음</text>
+      <text x="95" y="128" text-anchor="middle" fill="currentColor" font-size="11" opacity=".75">saw+tri → lowpass → gain</text>
+      <text x="95" y="191" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">음악 Music</text>
+      <text x="95" y="208" text-anchor="middle" fill="currentColor" font-size="11" opacity=".75">tone() 반복 예약</text>
+      <text x="310" y="84" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">effects</text>
+      <text x="310" y="199" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">music</text>
+      <text x="475" y="139" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">master</text>
+      <text x="595" y="139" text-anchor="middle" fill="currentColor" font-size="12">스피커</text>
+      <line x1="180" y1="44" x2="248" y2="72" stroke="var(--accent)" stroke-width="2" marker-end="url(#a8)"/>
+      <line x1="180" y1="114" x2="248" y2="88" stroke="var(--accent)" stroke-width="2" marker-end="url(#a8)"/>
+      <line x1="180" y1="194" x2="248" y2="194" stroke="var(--accent)" stroke-width="2" marker-end="url(#a8)"/>
+      <line x1="370" y1="79" x2="428" y2="126" stroke="var(--accent)" stroke-width="2" marker-end="url(#a8)"/>
+      <line x1="370" y1="194" x2="428" y2="144" stroke="var(--accent)" stroke-width="2" marker-end="url(#a8)"/>
+      <line x1="520" y1="134" x2="558" y2="134" stroke="var(--accent)" stroke-width="2" marker-end="url(#a8)"/>
+      <text x="400" y="236" text-anchor="middle" fill="currentColor" font-size="11" opacity=".75">버스마다 GainNode 하나 = 설정 창의 음량 슬라이더 하나</text>
+    </svg>
+    <figcaption>세 개의 게인 노드(effects · music · master)가 설정 창의 세 슬라이더와 1:1로 대응한다.</figcaption>
+  </figure>
+
+  <h3 id="synth">synth.ts — 한 음을 만드는 법</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/audio/synth.ts</figcaption>
+    <pre><code>export type Tone = { freq: number; at: number; dur: number; type?: OscillatorType; gain?: number; slide?: number; attack?: number };
+
+export function tone(ctx: AudioContext, out: AudioNode, t: Tone) {
+  const osc = ctx.createOscillator(), env = ctx.createGain(), peak = t.gain ?? 0.2, attack = t.attack ?? 0.008;
+  osc.type = t.type ?? 'sine';
+  osc.frequency.setValueAtTime(t.freq, t.at);
+  if (t.slide) osc.frequency.exponentialRampToValueAtTime(t.slide, t.at + t.dur);
+  env.gain.setValueAtTime(0.0001, t.at);
+  env.gain.exponentialRampToValueAtTime(peak, t.at + attack);
+  env.gain.exponentialRampToValueAtTime(0.0001, t.at + t.dur);
+  osc.connect(env).connect(out);
+  osc.start(t.at);
+  osc.stop(t.at + t.dur + 0.05);
+}</code></pre>
+  </figure>
+  <p><a class="term" href="glossary.html#oscillator">오실레이터</a>는 일정한 높이로 계속 울리는 발음체입니다. 그대로 두면 “삐—” 소리만 나므로, 뒤에 게인(음량) 노드를 붙여 <strong>엔벌로프</strong>를 그립니다. 거의 0에서 시작해 <code>attack</code>(기본 8ms) 동안 최고 음량까지 오르고, <code>dur</code>가 끝날 때까지 다시 0 근처로 줄어듭니다. 피아노 건반을 “톡” 치는 모양입니다. <code>slide</code>가 있으면 음 높이도 미끄러지듯 바뀌어 “뿅~” 하는 소리가 납니다.</p>
+  <div class="callout warn"><span class="label">주의</span><p><code>exponentialRampToValueAtTime</code>은 0을 목표로 할 수 없습니다(지수 곡선은 0에 닿지 않으므로). 그래서 코드가 0 대신 <code>0.0001</code>을 씁니다. 또 노드는 한 번 <code>stop()</code>하면 다시 쓸 수 없어서, 음 하나를 낼 때마다 오실레이터를 새로 만들고 끝나면 버립니다. Web Audio에서는 이것이 정상적인 사용법입니다.</p></div>
+  <p>바람 소리 같은 “쉭—”은 음 높이가 없는 소리라 오실레이터로는 만들 수 없습니다. <code>whoosh()</code>는 1초 길이의 무작위 잡음 버퍼를 만들어 두고, 대역 통과 필터의 중심 주파수를 움직여 바람이 지나가는 느낌을 냅니다. 이렇게 만든 두 재료를 섞어 아이템마다 소리를 정의합니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/audio/synth.ts</figcaption>
+    <pre><code>const note = (semitone: number) =&gt; 440 * Math.pow(2, (semitone - 9) / 12);
+const arpeggio = (ctx: AudioContext, out: AudioNode, at: number, notes: number[], step: number, type: OscillatorType, gain: number) =&gt;
+  notes.forEach((n, i) =&gt; tone(ctx, out, { freq: note(n), at: at + i * step, dur: 0.45, type, gain }));
+
+export const SOUNDS = {
+  pickup: (c: AudioContext, o: AudioNode, t: number) =&gt; arpeggio(c, o, t, [24, 28, 31, 36], 0.06, 'triangle', 0.16),
+  wind: (c: AudioContext, o: AudioNode, t: number) =&gt; { whoosh(c, o, t, 0.9, 400, 4200, 0.3); tone(c, o, { freq: 300, slide: 900, at: t, dur: 0.5, type: 'sine', gain: 0.1 }); },
+  ink: (c: AudioContext, o: AudioNode, t: number) =&gt; { tone(c, o, { freq: 220, slide: 70, at: t, dur: 0.35, type: 'sine', gain: 0.3 }); whoosh(c, o, t, 0.3, 900, 200, 0.15); },
+  <span class="c">// …</span>
+  hit: (c: AudioContext, o: AudioNode, t: number) =&gt; { tone(c, o, { freq: 150, slide: 45, at: t, dur: 0.45, type: 'sine', gain: 0.45 }); whoosh(c, o, t, 0.25, 1600, 300, 0.25); },
+  <span class="c">// …</span></code></pre>
+  </figure>
+  <p><code>note(n)</code>은 반음 번호를 주파수로 바꿉니다. 한 옥타브(12반음) 올라가면 주파수가 2배가 되는 규칙을 그대로 식으로 쓴 것이고, <code>note(9)</code>가 라(A4, 440Hz), <code>note(0)</code>이 그 아래 도입니다. 아이템을 얻을 때는 도·미·솔·도(<code>[24, 28, 31, 36]</code>)를 빠르게 올리는 아르페지오가, 맞았을 때는 낮게 떨어지는 “쿵”과 짧은 잡음이 납니다.</p>
+
+  <h3 id="mixer">mixer.ts — 배선과 이벤트 → 소리</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/audio/mixer.ts</figcaption>
+    <pre><code>  async activate() {
+    if (document.hidden) return;
+    if (!this.ctx) this.create();
+    try { await this.ctx!.resume(); } catch { return; }
+    this.loop!.start();
+  }
+
+  private create() {
+    const ctx = this.ctx = new AudioContext();
+    this.master = ctx.createGain(); this.music = ctx.createGain(); this.effects = ctx.createGain();
+    this.music.connect(this.master); this.effects.connect(this.master); this.master.connect(ctx.destination);
+    this.loop = new Music(ctx, this.music);
+    this.unsubscribe = preferences.subscribe(() =&gt; this.volumes());
+    this.volumes();
+  }
+
+  private volumes() {
+    if (!this.ctx) return;
+    const p = preferences.get(), t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(p.muted ? 0 : p.master, t, 0.05);
+    this.music.gain.setTargetAtTime(p.music, t, 0.1);
+    this.effects.gain.setTargetAtTime(p.effects, t, 0.05);
+  }</code></pre>
+  </figure>
+  <p>브라우저는 사용자가 페이지와 한 번도 상호작용하지 않았는데 소리가 나는 것을 막습니다(자동 재생 정책). 그래서 <code>AudioContext</code>를 처음부터 만들지 않고, 첫 클릭이나 키 입력 때 <code>activate()</code>에서 만든 뒤 <code>resume()</code>합니다. 음량을 바꿀 때는 값을 바로 대입하지 않고 <code>setTargetAtTime</code>으로 50~100ms에 걸쳐 따라가게 해서 “틱” 하는 잡음을 막습니다.</p>
+  <figure class="code">
+    <figcaption>apps/web/src/audio/mixer.ts</figcaption>
+    <pre><code>  event(event: RaceEvent, selfId: string) {
+    const mine = ('memberId' in event ? event.memberId : event.targetId) === selfId;
+    if (!mine) return;
+    if (event.kind === 'ITEM_GRANTED') this.play('pickup');
+    if (event.kind === 'ITEM_USED') this.play(event.itemId);
+    if (event.kind === 'HIT') this.play('hit');
+    if (event.kind === 'BLOCKED') this.play('block');
+    if (event.kind === 'FINISHED') this.play('finish');
+  }
+
+  drive(speed: number | null) {
+    if (this.ctx?.state !== 'running') return;
+    if (speed === null) { this.engine?.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); return; }
+    const e = this.engine ??= this.startEngine(this.ctx), t = this.ctx.currentTime;
+    e.osc.frequency.setTargetAtTime(60 + speed * 38, t, 0.08);
+    e.sub.frequency.setTargetAtTime(30 + speed * 19, t, 0.08);
+    e.filter.frequency.setTargetAtTime(380 + speed * 520, t, 0.08);
+    e.gain.gain.setTargetAtTime(0.035 + Math.max(0, speed - 1) * 0.06, t, 0.1);
+  }
+
+  private startEngine(ctx: AudioContext): Engine {
+    const osc = ctx.createOscillator(), sub = ctx.createOscillator(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    osc.type = 'sawtooth'; sub.type = 'triangle'; filter.type = 'lowpass'; gain.gain.value = 0;
+    osc.connect(filter); sub.connect(filter); filter.connect(gain).connect(this.effects);
+    osc.start(); sub.start();
+    return { osc, sub, filter, gain };
+  }</code></pre>
+  </figure>
+  <p><code>event()</code>는 <a href="05-netcode.html">05 넷코드</a>에서 본 이벤트 흐름의 끝입니다. 게임 런타임이 <code>session.subscribeEffects</code>로 받은 사건을 <code>DreamScene.event</code>(시각 효과)와 <code>audio.event</code>(소리)에 똑같이 나눠 줍니다. 믹서는 <strong>나와 관련된 사건</strong>만 소리로 바꿉니다. 8명의 아이템 소리가 다 들리면 시끄럽기만 하고 정보가 되지 않기 때문입니다.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>사건 (RaceEvent.kind)</th><th>조건</th><th>소리 (SOUNDS)</th></tr></thead>
+      <tbody>
+        <tr><td><code>ITEM_GRANTED</code></td><td>내가 두루마리를 지남</td><td><code>pickup</code> — 올라가는 아르페지오</td></tr>
+        <tr><td><code>ITEM_USED</code></td><td>내가 아이템을 씀</td><td>아이템 id 그대로: <code>wind</code>·<code>ink</code>·<code>talisman</code>·<code>wisp</code>·<code>cloud</code></td></tr>
+        <tr><td><code>HIT</code></td><td>내가 맞음</td><td><code>hit</code> — 낮은 쿵 + 잡음</td></tr>
+        <tr><td><code>BLOCKED</code></td><td>부적이 막아 줌</td><td><code>block</code> — 맑은 종소리</td></tr>
+        <tr><td><code>FINISHED</code></td><td>내가 완주</td><td><code>finish</code> — 긴 상승 아르페지오</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>사건이 아닌 소리도 있습니다. 카운트다운 숫자가 바뀔 때 <code>beep</code>, RACING이 되는 순간 <code>go</code>는 게임 런타임이 phase 변화를 보고 직접 <code>audio.play()</code>를 부르고, 버튼 클릭음(<code>click</code>, “준비”가 들어간 버튼은 <code>ready</code>)은 <code>useAudio</code>가 냅니다.</p>
+  <p><strong>엔진음</strong>은 계속 울리는 소리라 방식이 다릅니다. 톱니파(<code>sawtooth</code>)와 한 옥타브 아래 삼각파(<code>triangle</code>)를 저역 통과 필터로 둥글게 깎은 뒤, 매 프레임 게임 루프가 <code>audio.drive(속도 비율)</code>을 부르면 세 값(두 음 높이, 필터 주파수, 음량)이 속도를 따라갑니다. 기본 순항 속도일 때 비율 1이고, 순풍 부채로 빨라지면 음이 높아지고 필터가 열려 소리가 밝아집니다. 경주가 아니거나 관전 중이면 <code>null</code>을 넘겨 소리를 줄입니다.</p>
+
+  <h3 id="music">music.ts — 끝나지 않는 5음계 음악</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/audio/music.ts</figcaption>
+    <pre><code>import { note, tone } from './synth';
+
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+const CHORDS = [[-12, -5, 4], [-15, -8, 0], [-17, -10, -1], [-12, -8, -5]];
+
+// Generative pentatonic loop; calm in menus, adds bass and pulse while racing.
+export class Music {
+  private timer: ReturnType&lt;typeof setInterval&gt; | undefined;
+  private nextBeat = 0;
+  private beat = 0;
+  racing = false;
+
+  constructor(private ctx: AudioContext, private out: AudioNode) {}
+
+  start() {
+    if (this.timer) return;
+    this.nextBeat = this.ctx.currentTime + 0.1;
+    this.timer = setInterval(() =&gt; this.schedule(), 100);
+  }
+
+  stop() { clearInterval(this.timer); this.timer = undefined; }
+
+  private schedule() {
+    const step = 60 / (this.racing ? 132 : 84) / 2;
+    while (this.nextBeat &lt; this.ctx.currentTime + 0.35) {
+      this.play(this.beat, this.nextBeat, step);
+      this.nextBeat += step;
+      this.beat++;
+    }
+  }
+
+  private play(beat: number, at: number, step: number) {
+    const chord = CHORDS[Math.floor(beat / 16) % CHORDS.length]!;
+    if (beat % 16 === 0) chord.forEach(n =&gt; tone(this.ctx, this.out, { freq: note(n + 12), at, dur: step * 16, type: 'sine', gain: 0.035, attack: 0.6 }));
+    if (beat % 2 === 0 || Math.random() &lt; 0.35) {
+      const n = SCALE[(beat * 3 + Math.floor(Math.random() * 3)) % SCALE.length]! + 12;
+      tone(this.ctx, this.out, { freq: note(n), at, dur: step * 3, type: 'triangle', gain: 0.05 });
+    }
+    if (!this.racing) return;
+    if (beat % 4 === 0) tone(this.ctx, this.out, { freq: 110, slide: 40, at, dur: 0.25, type: 'sine', gain: 0.22 });
+    if (beat % 4 === 2) tone(this.ctx, this.out, { freq: note(chord[0]! - 12), at, dur: step * 2, type: 'triangle', gain: 0.09 });
+  }
+}</code></pre>
+  </figure>
+  <p>배경 음악도 악보 파일 없이 코드가 즉석에서 만듭니다(<a class="term" href="glossary.html#procedural">절차적 생성</a>).</p>
+  <ul>
+    <li><strong>5음계</strong> — <code>SCALE</code>의 0, 2, 4, 7, 9는 도·레·미·솔·라입니다. 반음 간격이 없는 이 다섯 음은 아무렇게나 골라 이어도 불협화음이 거의 나지 않아서, 무작위 선율에 아주 잘 맞습니다. 동양적인 느낌도 이 게임의 분위기와 어울립니다.</li>
+    <li><strong>박자 단위</strong> — 코드의 <code>beat</code>는 한 스텝(8분음표 하나, 길이 <code>step</code>)을 셉니다.</li>
+    <li><strong>화음</strong> — 16스텝마다 <code>CHORDS</code>의 다음 화음을 길게 깔고, 2스텝마다(또는 35% 확률로 사이사이) 5음계에서 음 하나를 골라 연주합니다.</li>
+    <li><strong>경주 모드</strong> — <code>racing</code>이 켜지면 템포가 84에서 132 BPM으로 빨라지고, 4스텝마다 낮은 “둥” 소리(킥)와 베이스가 번갈아 더해집니다. <code>mixer.phase()</code>가 COUNTDOWN·RACING일 때 이 값을 켭니다.</li>
+  </ul>
+  <div class="callout why"><span class="label">왜 이렇게 했나</span><p><code>schedule()</code>은 “미리 예약하기” 기법입니다. <code>setInterval</code>은 탭이 바쁘면 수십 ms씩 늦게 불릴 수 있어서, 그 순간에 음을 내면 박자가 흔들립니다. 그래서 100ms마다 깨어나 앞으로 0.35초 안에 연주할 음들을 오디오 시계(<code>ctx.currentTime</code>) 기준 정확한 시각으로 미리 예약합니다. 깨어나는 타이밍은 들쭉날쭉해도, 소리는 오디오 하드웨어가 예약된 시각에 정확히 냅니다.</p></div>
+
+  <h3 id="useaudio">useAudio.ts — React와 소리 잇기</h3>
+  <figure class="code">
+    <figcaption>apps/web/src/audio/useAudio.ts</figcaption>
+    <pre><code>export function useAudio() {
+  useEffect(() =&gt; {
+    const gesture = (event: Event) =&gt; {
+      void audio.activate();
+      const target = event.target instanceof HTMLElement ? event.target.closest('button,select') : null;
+      if (target) audio.play((target.textContent ?? '').includes('준비') ? 'ready' : 'click');
+    };
+    const key = (event: KeyboardEvent) =&gt; {
+      if (event.code !== 'KeyM' || event.repeat || (event.target instanceof HTMLElement &amp;&amp; event.target.closest('input,textarea,select'))) return;
+      preferences.set({ muted: !preferences.get().muted });
+    };
+    const visibility = () =&gt; audio.visibility(document.hidden);
+    document.addEventListener('pointerdown', gesture);
+    document.addEventListener('keydown', gesture);
+    document.addEventListener('keydown', key);
+    document.addEventListener('visibilitychange', visibility);
+    return () =&gt; {
+      document.removeEventListener('pointerdown', gesture);
+      document.removeEventListener('keydown', gesture);
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('visibilitychange', visibility);
+      audio.destroy();
+    };
+  }, []);
+}</code></pre>
+  </figure>
+  <p><code>App</code>이 한 번 부르는 이 훅은 문서 전체에 이벤트를 겁니다. 첫 클릭·키 입력에서 오디오를 깨우고, 버튼을 누르면 클릭음을 내고, M 키로 음소거를 토글하고(입력칸에서 타이핑할 때는 무시), 탭이 숨겨지면 <code>AudioContext</code>를 일시정지해 백그라운드 탭에서 음악이 흐르지 않게 합니다. <code>useEffect</code>가 돌려주는 정리 함수에서 등록했던 리스너를 모두 떼고 오디오를 닫는 것도 잊지 않았습니다.</p>
+  <p><code>audio</code>는 모듈에 하나만 있는 객체(<code>export const audio = new AudioMixer()</code>)라, React 훅(<code>useAudio</code>)과 React가 아닌 게임 루프(<code>runtime.ts</code>)가 같은 믹서를 함께 씁니다. 소리 쪽에서 보면 React와 Three.js 중 누가 부르든 상관이 없습니다.</p>
+
+  <section class="practice">
+    <span class="label">직접 해 보기</span>
+    <ol>
+      <li><strong>HUD 갱신 간격 늘리기</strong> — <code>apps/web/src/game/runtime.ts</code>의 <code>performance.now() - this.hudAt &gt;= 66</code>에서 <code>66</code>을 <code>500</code>으로 바꾸고 연습 주행을 해 보세요. 3D 화면은 그대로 부드러운데 속도계·거리·시간만 0.5초마다 뚝뚝 바뀝니다. 두 세계의 갱신이 서로 독립적이라는 것을 눈으로 확인할 수 있습니다.</li>
+      <li><strong>음악 바꾸기</strong> — <code>apps/web/src/audio/music.ts</code>의 <code>SCALE</code>을 단조 5음계 <code>[0, 3, 5, 7, 10, 12, 15, 17, 19, 22]</code>로, 경주 템포 <code>132</code>를 <code>160</code>으로 바꿔 보세요. 같은 코드가 전혀 다른 분위기를 냅니다. (소리는 페이지를 한 번 클릭한 뒤부터 납니다.)</li>
+      <li><strong>탈락 소리 추가하기</strong> — <code>apps/web/src/audio/synth.ts</code>의 <code>SOUNDS</code>에 <code>dnf: (c: AudioContext, o: AudioNode, t: number) =&gt; tone(c, o, { freq: 330, slide: 110, at: t, dur: 0.8, type: 'triangle', gain: 0.15 }),</code>을 추가하고, <code>apps/web/src/audio/mixer.ts</code>의 <code>event()</code>에 <code>if (event.kind === 'DNF') this.play('dnf');</code>를 넣어 보세요. 그런 다음 저장소 루트에서 <code>pnpm typecheck</code>를 실행해 <code>SoundId</code>에 새 이름이 자동으로 들어갔는지 확인해 보세요(<code>SoundId = keyof typeof SOUNDS</code>).</li>
+    </ol>
+  </section>
+
+  <section class="summary">
+    <span class="label">정리</span>
+    <ul>
+      <li><code>main.tsx</code>가 <code>App</code>을 띄우고, <code>App</code>은 3D 캔버스(<code>GameViewport</code>)를 항상 바닥에 깔아 둔 채 서버가 정한 <code>phase</code>에 따라 위에 얹을 화면을 고른다.</li>
+      <li>React는 가끔 바뀌는 방 상태(<code>useSyncExternalStore</code>)와 66ms마다 오는 HUD만 받고, 매 프레임 바뀌는 스냅샷은 게임 루프가 직접 Three.js로 넘긴다.</li>
+      <li><code>useRoom</code>은 세션 수명·로딩 버전 확인·기본 이름 정리를 작은 훅으로 나눠 묶는다.</li>
+      <li>코스의 사실은 공유 설정에서, 화면 문구만 <code>courses.tsx</code>에서 가져온다. 미니맵은 3D와 같은 방향으로 x를 뒤집는다.</li>
+      <li><code>preferences</code>는 get/subscribe/set뿐인 저장소로, 설정 창·믹서·런타임이 서로 모른 채 연결된다.</li>
+      <li>소리는 오실레이터·잡음·필터·게인 노드로 합성하고, 세 버스(effects·music·master)가 세 음량 슬라이더와 대응한다. 나와 관련된 이벤트만 소리로 바꾸고, 음악은 5음계를 미리 예약해 박자를 지킨다.</li>
+    </ul>
+  </section>
+</main>
+
+<nav class="pager" aria-label="이전/다음">
+  <a class="prev" href="07-racers-fx.html"><small>← 이전</small><span>07 레이서·효과</span></a>
+  <a class="next" href="09-test-build.html"><small>다음 →</small><span>09 테스트·빌드</span></a>
+</nav>
+
+</body>
+</html>
