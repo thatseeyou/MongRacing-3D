@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import type { CourseSpace } from '../space';
 
-export type Column = { d: (s: number) => number; lift: number; u: number };
+export type Column = { d: (s: number) => number; lift: number | ((s: number) => number); u: number };
 
 // Rows run along s, columns across the road; columns must go right→left as seen from above for outward-facing quads.
 export function sweep(space: CourseSpace, columns: Column[], from: number, to: number, step: number, vLength: number, color?: (s: number) => [number, number, number]): BufferGeometry {
@@ -13,7 +13,7 @@ export function sweep(space: CourseSpace, columns: Column[], from: number, to: n
     const s = Math.min(to, from + r * step), rgb = color?.(s);
     columns.forEach((column, c) => {
       const i = r * k + c;
-      space.coursePoint(s, column.d(s), column.lift, p).toArray(positions, i * 3);
+      space.coursePoint(s, column.d(s), typeof column.lift === 'number' ? column.lift : column.lift(s), p).toArray(positions, i * 3);
       uvs[i * 2] = column.u; uvs[i * 2 + 1] = s / vLength;
       if (colors && rgb) colors.set(rgb, i * 3);
     });

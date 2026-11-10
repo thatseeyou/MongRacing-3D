@@ -1,5 +1,5 @@
 # Project Map
-_갱신: 2026-11-07 (코스 3종)_
+_갱신: 2026-11-10 (world 소품 분리)_
 
 ## 한 줄 개요
 夢 Racing 3D. 2D 원작의 권위 서버·공유 계약을 그대로 두고 Three.js 풀스크린 클라이언트를 얹은 8인 웹 레이싱. 실행법은 루트 README.
@@ -18,7 +18,8 @@ _갱신: 2026-11-07 (코스 3종)_
 | `apps/web/src/net/`, `input/` | WS 세션·시계, 키 입력 (원작 재사용) | 연결·입력 수정 시 |
 | `apps/web/src/game/` | `frame.ts` HUD 샘플, `prediction`·`interpolation`, `visuals.ts` 세션→렌더 어댑터, `runtime.ts` 루프 | 게임 상태가 화면에 가는 경로 수정 시 |
 | `apps/web/src/render/` | `dream-scene.ts` 조립 파사드(`setCourse`), `space.ts` 코스별 `CourseSpace`((s,d)→3D 좌표), `elevation.ts` 구간 테마별 시각 고저, `theme.ts` 구간 팔레트, `post.ts` 후처리, `camera-rig.ts` | 3D 표현 수정 시 |
-| `apps/web/src/render/world/` | 하늘·구름바다·부유물(코스 무관) + `course-set.ts`가 묶는 코스 의존 부품: 산·도로(`sweep.ts`)·풍경 인스턴싱(`scenery.ts`)·수목 모델(`trees.ts`)·게이트·장애물·랜드마크 | 배경·코스 미술 수정 시 |
+| `apps/web/src/render/world/` | 하늘·구름바다·부유물(코스 무관) + `course-set.ts`가 묶는 코스 의존 부품: 산·도로와 밑면 암반(`track.ts`·`sweep.ts`)·풍경 인스턴싱(`scenery.ts`)·게이트(`gates.ts`, 표식 `scroll.ts`)·장애물(배치 `obstacles.ts`, 모델 `obstacle-models.ts`)·랜드마크(`landmarks.ts`가 `portal.ts`·`lake.ts`·`bridge.ts` 조립). 형상 헬퍼는 `solids.ts`(lathe·튜브·바위·면 채색) | 배경·코스 미술 수정 시 |
+| `apps/web/src/render/world/props/` | 인스턴싱되는 소품 모델, 종류별 파일: 집·등롱(`lantern.ts`, 종이등은 일주문·정자와 공유)·정자·섬·일주문(`arch.ts`)·구름·활엽수(`broadleaf.ts`)·대나무, 공용 기와지붕 `roof.ts`. 모두 `detailed` 플래그로 낮음 품질용 가벼운 형상을 낸다 | 소품 모양 수정·추가 시 |
 | `apps/web/src/render/racers/` | 절차적 탈것(등록·조립 `vehicle-models`, 종류별 빌더 `vehicles/<id>.ts`, 가마꾼 `vehicles/porter`, 기와지붕 `vehicles/roof`)·바퀴(`wheels`)·탑승 자세(`rider`)·인물 부품(`figure`: 얼굴·몸통·손·신발)·캐릭터별 의상(`wardrobe`)과 머리 장식(`headdress`·`hair`, 명단·배색은 `apps/web/src/characters.ts`)·형상 헬퍼(`shapes`: lathe·주름·압출·튜브)·재질과 배칭(`rig-parts`), 이름표, 효과 오라, 액터 수명 | 탈것·레이서 표현 수정 시 |
 | `apps/web/src/render/fx/` | 파티클·충격파·트레일, `hazards.ts` 먹물/도깨비불, `effects.ts` 이벤트→연출 | 아이템·피격 연출 수정 시 |
 | `apps/web/src/app/`, `styles/` | React UI(홈·대기실·결과·HUD·미니맵), `courses.tsx` 코스 문구·구간 이름·코스 선택기, CSS | 화면 UI 수정 시 |

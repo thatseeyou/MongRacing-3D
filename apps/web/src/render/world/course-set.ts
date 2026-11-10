@@ -19,22 +19,15 @@ export class CourseSet {
   private obstacles: Obstacles;
   private scenery: Scenery;
 
-  constructor(private space: CourseSpace, low: boolean) {
+  constructor(space: CourseSpace, low: boolean) {
     this.theme = createTheme(space.course.config.sections);
     this.mountains = new Mountains(56, space);
     const track = new Track(space);
-    this.landmarks = new Landmarks(space);
-    this.gates = new Gates(space);
+    this.landmarks = new Landmarks(space, !low);
+    this.gates = new Gates(space, !low);
     this.obstacles = new Obstacles(space);
     this.scenery = new Scenery(low, space, this.theme);
     this.group.add(this.mountains.mesh, track.group, this.landmarks.group, this.gates.group, this.obstacles.group, this.scenery.group);
-  }
-
-  setQuality(low: boolean) {
-    this.group.remove(this.scenery.group);
-    this.scenery.dispose();
-    this.scenery = new Scenery(low, this.space, this.theme);
-    this.group.add(this.scenery.group);
   }
 
   update(palette: Palette, camera: Vector3, time: number, consumedGates: ReadonlySet<string>) {

@@ -16,7 +16,7 @@ export class World {
   private motes: Motes;
   private course: CourseSet;
 
-  constructor(private scene: Scene, private low: boolean, space: CourseSpace) {
+  constructor(private scene: Scene, private low: boolean, private space: CourseSpace) {
     scene.fog = this.fog;
     this.lights = new Lights(scene);
     this.motes = new Motes(low ? 260 : 700);
@@ -27,16 +27,22 @@ export class World {
   }
 
   setCourse(space: CourseSpace) {
-    this.scene.remove(this.course.group);
-    this.course.dispose();
-    this.course = new CourseSet(space, this.low);
-    this.scene.add(this.course.group);
+    this.space = space;
+    this.rebuild();
   }
 
+  // Quality changes more than the scenery (gate arches, lake, bridge), so the whole course set is rebuilt.
   setQuality(low: boolean) {
     this.low = low;
-    this.course.setQuality(low);
+    this.rebuild();
     this.lights.setShadows(!low);
+  }
+
+  private rebuild() {
+    this.scene.remove(this.course.group);
+    this.course.dispose();
+    this.course = new CourseSet(this.space, this.low);
+    this.scene.add(this.course.group);
   }
 
   setPointScale(scale: number) { this.motes.setScale(scale); }

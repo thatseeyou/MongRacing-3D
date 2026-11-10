@@ -3,8 +3,14 @@ import { seeded } from '../math';
 import type { CourseSpace } from '../space';
 import type { Palette, Theme } from '../theme';
 import { glowMaterial, sceneryMaterial } from '../materials';
-import { cloudPuff, house, island, lanternPost, pavilion, type PropModel } from './props';
-import { bambooGrove, broadleafTree } from './trees';
+import { bambooGrove } from './props/bamboo';
+import { broadleafTree } from './props/broadleaf';
+import { cloudPuff } from './props/cloud';
+import { house } from './props/house';
+import { island } from './props/island';
+import { lanternPost } from './props/lantern';
+import type { PropModel } from './props/model';
+import { pavilion } from './props/pavilion';
 
 const BIOMES: Record<string, [string, number][]> = {
   village: [['house', 3], ['lantern', 2], ['blossom0', 1]],
@@ -23,7 +29,7 @@ for (let i = 0; i < 3; i++) {
   MODELS[`bamboo${i}`] = detailed => bambooGrove(31 + i, detailed);
   MODELS[`golden${i}`] = detailed => broadleafTree('golden', 51 + i, detailed);
   MODELS[`maple${i}`] = detailed => broadleafTree('maple', 61 + i, detailed);
-  MODELS[`island${i}`] = () => island(71 + i);
+  MODELS[`island${i}`] = detailed => island(71 + i, detailed);
 }
 
 const up = new Vector3(0, 1, 0);
@@ -59,7 +65,7 @@ function roadsideLanterns(space: CourseSpace, add: (kind: string, m: Matrix4) =>
   }
 }
 
-function cloudPuffs(space: CourseSpace, random: () => number, count: number, material: Material): InstancedMesh[] {
+function cloudPuffs(space: CourseSpace, random: () => number, count: number, detailed: boolean, material: Material): InstancedMesh[] {
   return [0, 1, 2].map(variant => {
     const matrices: Matrix4[] = [];
     while (matrices.length < Math.ceil(count / 3)) {
@@ -67,7 +73,7 @@ function cloudPuffs(space: CourseSpace, random: () => number, count: number, mat
       const at = space.coursePoint(s, side * (14 + random() * 150), -(8 + random() * 24)), scale = 1.6 + random() * 4.5;
       if (!space.nearRoad(at, 8 + scale * 2)) matrices.push(transform(at, random() * 6.3, scale));
     }
-    return instanced(cloudPuff(90 + variant), material, matrices, false);
+    return instanced(cloudPuff(90 + variant, detailed), material, matrices, false);
   });
 }
 
@@ -93,10 +99,8 @@ export class Scenery {
       this.group.add(instanced(model.body, sceneryMaterial, matrices, !low));
       if (model.glow) this.group.add(instanced(model.glow, glowMaterial, matrices, false));
     }
-    this.group.add(...cloudPuffs(space, random, low ? 90 : 180, this.cloudMaterial));
+    this.group.add(...cloudPuffs(space, random, low ? 90 : 180, !low, this.cloudMaterial));
   }
 
   update(palette: Palette) { this.cloudMaterial.emissive.copy(palette.cloud).multiplyScalar(0.35); }
-
-  dispose() { this.group.traverse(o => { if (o instanceof InstancedMesh) o.geometry.dispose(); }); this.cloudMaterial.dispose(); }
 }
