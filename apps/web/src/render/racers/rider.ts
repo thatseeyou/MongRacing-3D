@@ -1,9 +1,10 @@
-import { CapsuleGeometry, Group, SphereGeometry, Vector3, type Object3D } from 'three';
-import { robe, wardrobe } from './wardrobe';
-import type { Material } from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Group, Vector3, type Object3D } from 'three';
 import type { CharacterId, VehicleId } from '@mong-racing/shared';
-import { batchRigidParts, common, mesh, rod, type Vec } from './rig-parts';
+import { hand, head, shoe, torso } from './figure';
+import { headdress } from './headdress';
+import { batchRigidParts, common, rod, type Vec } from './rig-parts';
+import { taper } from './shapes';
+import { robe, wardrobe, type Outfit } from './wardrobe';
 
 type Pose = { at: Vec; lean: number; grip: Vec; boot: Vec };
 const POSES: Record<VehicleId, Pose> = {
@@ -19,34 +20,42 @@ const POSES: Record<VehicleId, Pose> = {
   scooter: { at: [0, 0.6, -0.08], lean: 0.12, grip: [0.21, 1.08, 0.36], boot: [0.055, 0.22, -0.12] },
 };
 
-function limbs(kind: VehicleId, cloth: Material, body: Group, side: number) {
+const mix = (a: Vec, b: Vec, t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function arm(outfit: Outfit, body: Group, side: number, grip: Vec) {
+  const elbow: Vec = [side * 0.23, (0.32 + grip[1]) / 2, grip[2] * 0.42];
+  taper([side * 0.135, 0.40, 0], elbow, 0.068, 0.07, outfit.top, body);
+  taper(elbow, mix(elbow, grip, 0.8), 0.072, 0.078, outfit.top, body);
+  rod(mix(elbow, grip, 0.8), mix(elbow, grip, 0.86), 0.08, common.ivory, body);
+  hand(body, grip, side);
+}
+
+function leg(body: Group, side: number, foot: Vec, forward: number) {
+  const knee: Vec = [foot[0], foot[1] * 0.44, foot[2] * 0.55 + forward];
+  taper([side * 0.085, 0.07, 0], knee, 0.084, 0.078, common.dark, body);
+  taper(knee, mix(knee, foot, 0.78), 0.08, 0.06, common.dark, body);
+  rod(mix(knee, foot, 0.78), mix(knee, foot, 0.9), 0.062, common.ivory, body);
+  shoe(body, foot, -body.rotation.x);
+}
+
+function limbs(kind: VehicleId, outfit: Outfit, body: Group, side: number) {
   const local = (point: Vec): Vec => new Vector3(side * point[0], point[1], point[2])
     .sub(body.position).applyQuaternion(body.quaternion.clone().invert()).toArray();
-  const hand = local(POSES[kind].grip), foot = local(POSES[kind].boot);
-  if (kind === 'scooter') foot[2] += side * 0.14;
-  const elbow: Vec = [side * 0.23, (0.32 + hand[1]) / 2, hand[2] * 0.42];
-  const knee: Vec = [foot[0], foot[1] * 0.44, foot[2] * 0.55 + (kind === 'scooter' ? 0.03 : 0.12)];
-  rod([side * 0.13, 0.40, 0], elbow, 0.056, cloth, body);
-  rod(elbow, hand, 0.062, cloth, body);
-  mesh(new SphereGeometry(0.053, 10, 8), common.skin, body, hand);
-  rod([side * 0.085, 0.07, 0], knee, 0.073, common.dark, body);
-  rod(knee, foot, 0.056, common.dark, body);
-  mesh(new RoundedBoxGeometry(0.12, 0.085, 0.19, 1, 0.035), common.wood, body, foot, [-body.rotation.x, 0, 0]);
+  const foot = local(POSES[kind].boot), standing = kind === 'scooter';
+  if (standing) foot[2] += side * 0.14;
+  arm(outfit, body, side, local(POSES[kind].grip));
+  leg(body, side, foot, standing ? 0.03 : 0.12);
 }
 
 export function rider(kind: VehicleId, character: CharacterId, parent: Object3D): Group {
-  const { at, lean } = POSES[kind];
-  const outfit = wardrobe(character);
-  const g = new Group();
+  const { at, lean } = POSES[kind], outfit = wardrobe(character), g = new Group();
   g.position.set(...at); g.rotation.x = lean;
   parent.add(g);
-  mesh(new CapsuleGeometry(0.16, 0.3, 4, 10), outfit.top, g, [0, 0.26, 0]);
-  mesh(new SphereGeometry(0.19, 16, 12), common.skin, g, [0, 0.66, 0.02]);
-  mesh(new SphereGeometry(0.2, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), common.dark, g, [0, 0.69, -0.01]);
-  mesh(new SphereGeometry(0.035, 8, 6), common.dark, g, [0.07, 0.67, 0.19]);
-  mesh(new SphereGeometry(0.035, 8, 6), common.dark, g, [-0.07, 0.67, 0.19]);
-  for (const side of [-1, 1]) limbs(kind, outfit.top, g, side);
+  torso(g, outfit.top);
+  head(g);
+  for (const side of [-1, 1]) limbs(kind, outfit, g, side);
   robe(character, outfit, g);
+  headdress(character, outfit, g);
   batchRigidParts(g);
   return g;
 }

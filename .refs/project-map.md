@@ -19,7 +19,7 @@ _갱신: 2026-11-07 (코스 3종)_
 | `apps/web/src/game/` | `frame.ts` HUD 샘플, `prediction`·`interpolation`, `visuals.ts` 세션→렌더 어댑터, `runtime.ts` 루프 | 게임 상태가 화면에 가는 경로 수정 시 |
 | `apps/web/src/render/` | `dream-scene.ts` 조립 파사드(`setCourse`), `space.ts` 코스별 `CourseSpace`((s,d)→3D 좌표), `elevation.ts` 구간 테마별 시각 고저, `theme.ts` 구간 팔레트, `post.ts` 후처리, `camera-rig.ts` | 3D 표현 수정 시 |
 | `apps/web/src/render/world/` | 하늘·구름바다·부유물(코스 무관) + `course-set.ts`가 묶는 코스 의존 부품: 산·도로(`sweep.ts`)·풍경 인스턴싱(`scenery.ts`)·수목 모델(`trees.ts`)·게이트·장애물·랜드마크 | 배경·코스 미술 수정 시 |
-| `apps/web/src/render/racers/` | 절차적 탈것(`vehicle-models`, `additional-vehicles`)·탑승 자세(`rider`)·캐릭터별 의상과 머리 장식(`wardrobe`, 명단·배색은 `apps/web/src/characters.ts`)·공통 부품(`rig-parts`), 이름표, 효과 오라, 액터 수명 | 탈것·레이서 표현 수정 시 |
+| `apps/web/src/render/racers/` | 절차적 탈것(등록·조립 `vehicle-models`, 종류별 빌더 `vehicles/<id>.ts`, 가마꾼 `vehicles/porter`, 기와지붕 `vehicles/roof`)·바퀴(`wheels`)·탑승 자세(`rider`)·인물 부품(`figure`: 얼굴·몸통·손·신발)·캐릭터별 의상(`wardrobe`)과 머리 장식(`headdress`·`hair`, 명단·배색은 `apps/web/src/characters.ts`)·형상 헬퍼(`shapes`: lathe·주름·압출·튜브)·재질과 배칭(`rig-parts`), 이름표, 효과 오라, 액터 수명 | 탈것·레이서 표현 수정 시 |
 | `apps/web/src/render/fx/` | 파티클·충격파·트레일, `hazards.ts` 먹물/도깨비불, `effects.ts` 이벤트→연출 | 아이템·피격 연출 수정 시 |
 | `apps/web/src/app/`, `styles/` | React UI(홈·대기실·결과·HUD·미니맵), `courses.tsx` 코스 문구·구간 이름·코스 선택기, CSS | 화면 UI 수정 시 |
 | `apps/web/src/audio/` | WebAudio 합성 효과음·음악·탈것별 주행음(`vehicle-sounds.ts`, 재생은 `drive.ts`) | 소리 수정 시 |

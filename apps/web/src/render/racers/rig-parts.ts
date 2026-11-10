@@ -1,12 +1,11 @@
 import {
   Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
-  Quaternion, TorusGeometry, Vector3, type BufferGeometry, type Material, type Object3D,
+  Quaternion, Vector3, type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hdr } from '../materials';
 
 export type Vec = [number, number, number];
-export type Wheel = { pivot: Object3D; radius: number };
 
 export const RACER_COLORS = ['#ff5a5f', '#3d8bff', '#ffc531', '#b26bff', '#2fd4a7', '#ff8a3d', '#ff5fb0', '#9aa7b8'];
 
@@ -18,6 +17,7 @@ export const common = {
   skin: new MeshStandardMaterial({ color: '#ffd9bf', roughness: 0.6 }),
   dark: new MeshStandardMaterial({ color: '#2b2233', roughness: 0.6 }),
   ivory: new MeshStandardMaterial({ color: '#f6efe4', roughness: 0.55 }),
+  blush: new MeshStandardMaterial({ color: '#f09c90', roughness: 0.7 }),
   glass: new MeshStandardMaterial({ color: '#8fd3ff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4 }),
   headlight: new MeshBasicMaterial({ color: hdr('#fff3c4', 4) }),
   taillight: new MeshBasicMaterial({ color: hdr('#ff3355', 3) }),
@@ -68,18 +68,4 @@ export function rod(from: Vec, to: Vec, radius: number, material: Material, pare
   m.position.copy(a).add(b).multiplyScalar(0.5);
   m.quaternion.copy(new Quaternion().setFromUnitVectors(Y, dir.normalize()));
   return m;
-}
-
-export function wheel(parent: Object3D, at: Vec, radius: number, kind: 'disc' | 'ring', rim: Material = common.metal): Wheel {
-  const pivot = new Group();
-  pivot.position.set(...at);
-  parent.add(pivot);
-  if (kind === 'disc') {
-    mesh(new CylinderGeometry(radius, radius, radius * 0.7, 18), common.tire, pivot, [0, 0, 0], [0, 0, Math.PI / 2]);
-    mesh(new CylinderGeometry(radius * 0.55, radius * 0.55, radius * 0.72, 10), rim, pivot, [0, 0, 0], [0, 0, Math.PI / 2]);
-  } else {
-    mesh(new TorusGeometry(radius, radius * 0.13, 8, 28), common.tire, pivot, [0, 0, 0], [0, Math.PI / 2, 0]);
-    for (let i = 0; i < 3; i++) mesh(new CylinderGeometry(0.012, 0.012, radius * 2, 4), rim, pivot, [0, 0, 0], [i * Math.PI / 3, 0, 0]);
-  }
-  return { pivot, radius };
 }
