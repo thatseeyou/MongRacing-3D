@@ -66,7 +66,13 @@ export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpda
   const characterId = member.characterId ?? DEFAULT_CHARACTER;
   const [nickname, setNickname] = useState(member.nickname);
   useEffect(() => setNickname(member.nickname), [member.nickname]);
-  const [copied, setCopied] = useState(false);
+  const [copiedAt, setCopiedAt] = useState(0);
+  // Label must revert, otherwise later copies show no change; a fresh timestamp restarts the timer.
+  useEffect(() => {
+    if (!copiedAt) return;
+    const t = setTimeout(() => setCopiedAt(0), 1500);
+    return () => clearTimeout(t);
+  }, [copiedAt]);
   const thumbs = useThumbnails();
   const host = room.hostMemberId === memberId, solo = room.members.length === 1;
   const canStart = solo || room.members.every(m => m.ready && m.connected);
@@ -77,7 +83,7 @@ export function Lobby({ room, memberId, pending, ready, onStart, onReady, onUpda
     <CoursePicker value={room.courseId} editable={host && !pending} onChange={onCourse} />
     {!host && <p className="small">코스는 방장이 골라요.</p>}
     <div className="invite"><input aria-label="초대 링크" readOnly value={link} />
-      <button onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => setCopied(false))}>{copied ? '복사 완료' : '초대 링크 복사'}</button></div>
+      <button onClick={() => void navigator.clipboard.writeText(link).then(() => setCopiedAt(Date.now())).catch(() => setCopiedAt(0))}>{copiedAt ? '복사 완료' : '초대 링크 복사'}</button></div>
     <ul className="members">{room.members.map(m => <li key={m.memberId} className={m.memberId === memberId ? 'self' : ''}>
       <span className="number" style={badge(m.displayNumber)}>{m.displayNumber}</span><VehicleThumb id={m.vehicleId} thumbs={thumbs} />
       <span className="who"><strong>{m.nickname}{m.memberId === memberId ? ' (나)' : ''}</strong><small>{characters[m.characterId ?? DEFAULT_CHARACTER].name} · {vehicles[m.vehicleId]} · {m.connected ? (m.ready ? '준비 완료' : '준비 대기') : '재접속 대기'}</small></span>
