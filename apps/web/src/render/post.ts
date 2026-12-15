@@ -1,4 +1,5 @@
-import { Color, HalfFloatType, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { Color, DepthTexture, HalfFloatType, Vector2, WebGLRenderTarget, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { FilmPass } from './film';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -38,16 +39,29 @@ const dreamShader = {
 };
 
 export class PostFx {
+  private film = new FilmPass();
+  motion = true;
   private composer: EffectComposer;
   private bloom = new UnrealBloomPass(new Vector2(1, 1), 0.55, 0.45, 1.0);
   private dream = new ShaderPass(dreamShader);
 
-  constructor(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+  constructor(renderer: WebGLRenderer, scene: Scene, private camera: Camera) {
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(scene, camera));
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.dream);
+    this.composer.addPass(this.film);
     this.composer.addPass(new OutputPass());
+  }
+
+  setRealism(enabled: boolean) {
+    const target = this.composer.readBuffer;
+    if (enabled && !target.depthTexture) {
+      target.dispose();
+      target.depthTexture = new DepthTexture(target.width, target.height);
+    }
+    this.film.enabled = enabled;
+    this.dream.enabled = this.bloom.enabled = !enabled;
   }
 
   setQuality(low: boolean) { this.bloom.strength = low ? 0.35 : 0.55; }
@@ -61,8 +75,9 @@ export class PostFx {
     const u = this.dream.uniforms as Record<string, { value: unknown }>;
     u.uBlur!.value = state.blur; u.uAberration!.value = state.aberration; u.uVignette!.value = state.vignette;
     u.uFlash!.value = state.flash; (u.uFlashColor!.value as Color).copy(state.flashColor); u.uTime!.value = time;
+    if (this.film.enabled) this.film.prepare(this.camera, this.composer.readBuffer.depthTexture!, time, state.flash, state.flashColor, this.motion);
     this.composer.render();
   }
 
-  dispose() { this.composer.dispose(); }
+  dispose() { this.composer.passes.forEach(pass => pass.dispose()); this.composer.dispose(); }
 }

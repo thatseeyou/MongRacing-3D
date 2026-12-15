@@ -1,4 +1,5 @@
 import { Group, type Vector3 } from 'three';
+import type { RigTextures } from './realistic-rig';
 import type { CourseSpace } from '../space';
 import type { RacerVisual } from '../types';
 import { RacerActor } from './racer-actor';
@@ -8,6 +9,13 @@ export class Racers {
   readonly trails = new Group();
   private actors = new Map<string, RacerActor>();
 
+  private assets: RigTextures | null = null;
+
+  setRealism(assets: RigTextures | null) {
+    this.assets = assets;
+    this.actors.forEach(actor => actor.setRealism(assets));
+  }
+
   sync(space: CourseSpace, visuals: RacerVisual[], dt: number, time: number) {
     const seen = new Set<string>();
     for (const v of visuals) {
@@ -15,7 +23,7 @@ export class Racers {
       let actor = this.actors.get(v.id);
       if (actor && !actor.matches(v)) { this.remove(v.id); actor = undefined; }
       if (!actor) {
-        actor = new RacerActor(v, this.trails);
+        actor = new RacerActor(v, this.trails, this.assets);
         this.actors.set(v.id, actor);
         this.group.add(actor.group);
       }

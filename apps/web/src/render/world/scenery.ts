@@ -1,4 +1,6 @@
 import { Color, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
+import { woodland } from './props/woodland';
+import type { RealisticAssets } from '../realistic-assets';
 import { seeded } from '../math';
 import type { CourseSpace } from '../space';
 import type { Palette, Theme } from '../theme';
@@ -85,6 +87,14 @@ function instanced(geometry: BufferGeometry, material: Material, matrices: Matri
   return mesh;
 }
 
+function addModels(group: Group, placed: Map<string, Matrix4[]>, low: boolean) {
+  for (const [kind, matrices] of placed) {
+    const model = MODELS[kind]!(!low);
+    group.add(instanced(model.body, sceneryMaterial, matrices, !low));
+    if (model.glow) group.add(instanced(model.glow, glowMaterial, matrices, false));
+  }
+}
+
 export class Scenery {
   readonly group = new Group();
   private cloudMaterial = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, emissive: new Color('#ffffff'), emissiveIntensity: 0.3 });
@@ -94,13 +104,53 @@ export class Scenery {
     const add = (kind: string, m: Matrix4) => { if (!placed.has(kind)) placed.set(kind, []); placed.get(kind)!.push(m); };
     populate(space, theme, random, low ? 0.55 : 1, add);
     roadsideLanterns(space, add);
-    for (const [kind, matrices] of placed) {
-      const model = MODELS[kind]!(!low);
-      this.group.add(instanced(model.body, sceneryMaterial, matrices, !low));
-      if (model.glow) this.group.add(instanced(model.glow, glowMaterial, matrices, false));
-    }
+    addModels(this.group, placed, low);
     this.group.add(...cloudPuffs(space, random, low ? 90 : 180, !low, this.cloudMaterial));
   }
 
   update(palette: Palette) { this.cloudMaterial.emissive.copy(palette.cloud).multiplyScalar(0.35); }
+}
+
+function groves(space: CourseSpace, theme: Theme, low: boolean, add: (kind: string, m: Matrix4) => void) {
+  const random = seeded(61), trees: Matrix4[] = [];
+  for (const side of [-1, 1]) for (let s = -60; s < space.length + 100; s += (3 + random() * 6) * (low ? 2 : 1)) {
+    const section = theme.sectionAt(s);
+    if (section === 'flower-bridge' || section === 'moonlit-lake') continue;
+    const at = space.coursePoint(s, side * (space.widthAt(s) / 2 + 3.7 + random() * 3.5), -0.5);
+    if (space.nearRoad(at, 8)) continue;
+    const scale = 0.75 + random() * 0.65;
+    if (section === 'village' && random() < 0.18) add('house', transform(at, space.yawAt(s) + side * Math.PI / 2, scale));
+    else if (section === 'bamboo' && random() < 0.45) add('bamboo0', transform(at, random() * 6, scale));
+    else trees.push(transform(at, random() * 6, scale));
+  }
+  return trees;
+}
+
+export function roadside(space: CourseSpace, theme: Theme, low: boolean, assets: RealisticAssets, grass: { geometry: BufferGeometry; material: Material } | null) {
+  const group = new Group(), random = seeded(59), clumps: Matrix4[] = [], props = new Map<string, Matrix4[]>();
+  const add = (kind: string, matrix: Matrix4) => {
+    if (!props.has(kind)) props.set(kind, []);
+    props.get(kind)!.push(matrix);
+  };
+  roadsideLanterns(space, add);
+  const trees = groves(space, theme, low, add);
+  addModels(group, props, low);
+  if (grass) {
+    for (const side of [-1, 1]) for (let s = -70; s < space.length + 120; s += 0.4 + random()) {
+      const at = space.coursePoint(s, side * (space.widthAt(s) / 2 + 0.55 + random() * 1.5), -0.06);
+      clumps.push(transform(at, space.yawAt(s) + random(), 0.5 + random() * 1.25));
+    }
+    group.add(instanced(grass.geometry, grass.material, clumps, false));
+  }
+  const forest = woodland(assets, low), batches: InstancedMesh[] = [];
+  // A single course-wide bounding sphere defeats frustum and shadow culling.
+  for (let i = 0; i < trees.length; i += 16) {
+    const grove = trees.slice(i, i + 16);
+    batches.push(instanced(forest.timber, sceneryMaterial, grove, !low), instanced(forest.leaves, forest.material, grove, !low));
+  }
+  if (batches.length) group.add(...batches);
+  const update = (camera: Vector3) => {
+    for (const batch of batches) batch.visible = batch.boundingSphere!.distanceToPoint(camera) < 240;
+  };
+  return { group, update };
 }

@@ -1,5 +1,5 @@
 # Project Map
-_갱신: 2026-11-10 (world 소품 분리)_
+_갱신: 2026-12-15 (실사 3D 전환)_
 
 ## 한 줄 개요
 夢 Racing 3D. 2D 원작의 권위 서버·공유 계약을 그대로 두고 Three.js 풀스크린 클라이언트를 얹은 8인 웹 레이싱. 실행법은 루트 README.
@@ -18,16 +18,18 @@ _갱신: 2026-11-10 (world 소품 분리)_
 | `apps/web/src/net/`, `input/` | WS 세션·시계, 키 입력 (원작 재사용) | 연결·입력 수정 시 |
 | `apps/web/src/game/` | `frame.ts` HUD 샘플, `prediction`·`interpolation`, `visuals.ts` 세션→렌더 어댑터, `runtime.ts` 루프 | 게임 상태가 화면에 가는 경로 수정 시 |
 | `apps/web/src/render/` | `dream-scene.ts` 조립 파사드(`setCourse`), `space.ts` 코스별 `CourseSpace`((s,d)→3D 좌표), `elevation.ts` 구간 테마별 시각 고저, `theme.ts` 구간 팔레트, `post.ts` 후처리, `camera-rig.ts` | 3D 표현 수정 시 |
+| `apps/web/src/render/realistic-assets.ts`, `apps/web/public/realistic/` | 실사 모드에서 로드하는 파노라마·표면 텍스처. 출처는 README. `film.ts`는 카메라 이동과 깊이를 반영한 후처리 | 실사 화면 조정 시 |
 | `apps/web/src/render/world/` | 하늘·구름바다·부유물(코스 무관) + `course-set.ts`가 묶는 코스 의존 부품: 산·도로와 밑면 암반(`track.ts`·`sweep.ts`)·풍경 인스턴싱(`scenery.ts`)·게이트(`gates.ts`, 표식 `scroll.ts`)·장애물(배치 `obstacles.ts`, 모델 `obstacle-models.ts`)·랜드마크(`landmarks.ts`가 `portal.ts`·`lake.ts`·`bridge.ts` 조립). 형상 헬퍼는 `solids.ts`(lathe·튜브·바위·면 채색) | 배경·코스 미술 수정 시 |
 | `apps/web/src/render/world/props/` | 인스턴싱되는 소품 모델, 종류별 파일: 집·등롱(`lantern.ts`, 종이등은 일주문·정자와 공유)·정자·섬·일주문(`arch.ts`)·구름·활엽수(`broadleaf.ts`)·대나무, 공용 기와지붕 `roof.ts`. 모두 `detailed` 플래그로 낮음 품질용 가벼운 형상을 낸다 | 소품 모양 수정·추가 시 |
 | `apps/web/src/render/racers/` | 절차적 탈것(등록·조립 `vehicle-models`, 종류별 빌더 `vehicles/<id>.ts`, 가마꾼 `vehicles/porter`, 기와지붕 `vehicles/roof`)·바퀴(`wheels`)·탑승 자세(`rider`)·인물 부품(`figure`: 얼굴·몸통·손·신발)·캐릭터별 의상(`wardrobe`)과 머리 장식(`headdress`·`hair`, 명단·배색은 `apps/web/src/characters.ts`)·형상 헬퍼(`shapes`: lathe·주름·압출·튜브)·재질과 배칭(`rig-parts`), 이름표, 효과 오라, 액터 수명 | 탈것·레이서 표현 수정 시 |
 | `apps/web/src/render/fx/` | 파티클·충격파·트레일, `hazards.ts` 먹물/도깨비불, `effects.ts` 이벤트→연출 | 아이템·피격 연출 수정 시 |
 | `apps/web/src/app/`, `styles/` | React UI(홈·대기실·결과·HUD·미니맵), `courses.tsx` 코스 문구·구간 이름·코스 선택기, CSS | 화면 UI 수정 시 |
 | `apps/web/src/audio/` | WebAudio 합성 효과음·음악·탈것별 주행음(`vehicle-sounds.ts`, 재생은 `drive.ts`) | 소리 수정 시 |
-| `apps/server/test/`, `packages/shared/tests/` | 원작 단위·통합 테스트 | 회귀 확인 시 |
+| `apps/server/test/`, `packages/shared/tests/`, `apps/web/test/` | 서버·공유 계약과 3D 모델 테스트 | 회귀 확인 시 |
 
 ## 알아둘 점
 - 표시 흐름: 서버 snapshot → `net/session.ts` → `game/frame.ts`(예측·보간) → `game/visuals.ts`(`RacerVisual`/`VisualFrame`) → `render/dream-scene.ts`. render 계층은 세션을 모르고 `render/types.ts` 인터페이스만 받는다.
+- 실사 전환: `app/RealisticToggle.tsx` → `settings/preferences.ts` → `game/runtime.ts` → `DreamScene.setRealism`. 코스의 `world/valley.ts`와 `world/props/woodland.ts`, 탈것의 `racers/realistic-rig.ts`와 `racers/vehicles/roadster.ts`가 실사 표현을 담당한다.
 - 이벤트 흐름: `Session.subscribeEffects` → `DreamScene.event`(파티클·카메라 킥) / `audio.event`.
 - 서버는 플레이어별 엔진 속도를 비공개로 들고 `vS`(실제 속도)만 노출한다. 클라이언트는 s를 `vS`로 외삽하고 횡이동만 예측한다(원심력·공중 포함).
 - 코스 선택: 방장이 대기실에서 `room.course` → `RoomState.courseId` → 클라이언트는 이 값으로 `getCourse`/`DreamScene.setCourse`. 방이 없을 때(홈) 배경은 `COURSE_IDS[0]`.

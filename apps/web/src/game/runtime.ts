@@ -1,6 +1,7 @@
 import { BALANCE, COURSE_IDS, type CourseId } from '@mong-racing/shared';
 import { Keyboard, type Axis } from '../input/keyboard';
 import type { Session } from '../net/session';
+import { loadRealisticAssets, type RealisticAssets } from '../render/realistic-assets';
 import { DreamScene } from '../render/dream-scene';
 import { audio } from '../audio/mixer';
 import { preferences, renderResolution } from '../settings/preferences';
@@ -31,9 +32,11 @@ export class ViewportRuntime {
   private phase = '';
   private countdown = 0;
   private quality = low();
+  private realistic = false;
+  private assets?: Promise<RealisticAssets>;
   private cleanup: (() => void)[] = [];
 
-  constructor(private props: () => ViewportProps) {
+  constructor(private props: () => ViewportProps, private loading: (active: boolean) => void) {
     this.keyboard = new Keyboard({
       neutral: () => this.sendInput(0, 0),
       toggleSettings: () => this.props().onSettings(),
@@ -52,13 +55,40 @@ export class ViewportRuntime {
     resize();
     const input = setInterval(() => this.blocked ? this.sendInput(0, 0) : this.sendInput(this.keyboard.axis, this.keyboard.throttle), 1000 / BALANCE.network.inputHz);
     const effects = this.props().session.subscribeEffects(event => { scene.event(event); audio.event(event, this.props().session.memberId); });
-    const quality = preferences.subscribe(() => this.applyQuality(resize));
+    const apply = () => {
+      this.applyQuality(resize);
+      const { realistic, reducedMotion } = preferences.get();
+      scene.setReducedMotion(reducedMotion);
+      if (realistic !== this.realistic) void this.applyRealism(realistic);
+    };
+    apply();
+    const unsubscribe = preferences.subscribe(apply);
     scene.canvas.addEventListener('webglcontextlost', this.contextLost);
     scene.canvas.addEventListener('webglcontextrestored', this.contextRestored);
-    this.cleanup.push(() => observer.disconnect(), () => clearInterval(input), effects, quality);
+    this.cleanup.push(() => observer.disconnect(), () => clearInterval(input), effects, unsubscribe);
     this.frameId = requestAnimationFrame(this.loop);
     this.props().onFailure(false);
     this.props().onReady(true);
+  }
+
+  private async applyRealism(enabled: boolean) {
+    this.realistic = enabled;
+    this.loading(enabled);
+    if (!enabled) {
+      this.scene?.setRealism(null);
+      return;
+    }
+    try {
+      const assets = await (this.assets ??= loadRealisticAssets());
+      if (this.realistic) this.scene?.setRealism(assets);
+    } catch {
+      this.assets = undefined;
+      if (!this.realistic || !this.scene) return;
+      preferences.set({ realistic: false });
+      this.props().session.report(new Error('실사 3D를 불러오지 못해 기본 화면으로 돌아왔어요.'));
+    } finally {
+      if (this.scene) this.loading(false);
+    }
   }
 
   private applyQuality(resize: () => void) {
@@ -134,5 +164,6 @@ export class ViewportRuntime {
     this.scene?.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.scene?.dispose();
     this.scene = null;
+    void this.assets?.then(assets => assets.dispose(), () => {});
   }
 }

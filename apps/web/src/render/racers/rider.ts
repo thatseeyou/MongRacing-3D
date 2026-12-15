@@ -1,6 +1,7 @@
 import { Group, Vector3, type Object3D } from 'three';
 import type { CharacterId, VehicleId } from '@mong-racing/shared';
 import { hand, head, shoe, torso } from './figure';
+import { helmet } from './realistic-rig';
 import { headdress } from './headdress';
 import { batchRigidParts, common, rod, type Vec } from './rig-parts';
 import { taper } from './shapes';
@@ -47,15 +48,16 @@ function limbs(kind: VehicleId, outfit: Outfit, body: Group, side: number) {
   leg(body, side, foot, standing ? 0.03 : 0.12);
 }
 
-export function rider(kind: VehicleId, character: CharacterId, parent: Object3D): Group {
+export function rider(kind: VehicleId, character: CharacterId, parent: Object3D, realistic = false): Group {
   const { at, lean } = POSES[kind], outfit = wardrobe(character), g = new Group();
   g.position.set(...at); g.rotation.x = lean;
   parent.add(g);
   torso(g, outfit.top);
-  head(g);
+  if (realistic) helmet(g, outfit);
+  else head(g);
   for (const side of [-1, 1]) limbs(kind, outfit, g, side);
   robe(character, outfit, g);
-  headdress(character, outfit, g);
+  if (!realistic) headdress(character, outfit, g);
   batchRigidParts(g);
   return g;
 }

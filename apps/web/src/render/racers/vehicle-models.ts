@@ -1,6 +1,8 @@
 import { Group, type Object3D } from 'three';
 import { DEFAULT_CHARACTER, type CharacterId, type VehicleId } from '@mong-racing/shared';
 import { batchRigidParts, paint, type Paint } from './rig-parts';
+import { finishRig, type RigTextures } from './realistic-rig';
+import { roadster } from './vehicles/roadster';
 import { rider } from './rider';
 import { bicycle } from './vehicles/bicycle';
 import type { Builder } from './vehicles/builder';
@@ -19,10 +21,12 @@ export type VehicleRig = { root: Group; wheels: Wheel[]; legs: Object3D[]; paint
 
 const BUILDERS: Record<VehicleId, Builder> = { car, carriage, bicycle, motorcycle, horse, scooter, tuktuk, palanquin, segway, wheelchair };
 
-export function buildVehicle(kind: VehicleId, color: string, character: CharacterId = DEFAULT_CHARACTER): VehicleRig {
-  const root = new Group(), p = paint(color);
-  const rig = BUILDERS[kind](root, p);
-  rider(kind, character, root);
+export function buildVehicle(kind: VehicleId, color: string, character: CharacterId = DEFAULT_CHARACTER, assets: RigTextures | null = null): VehicleRig {
+  const root = new Group(), p = paint(color, !!assets);
+  const build = assets && kind === 'car' ? roadster : BUILDERS[kind];
+  const rig = build(root, p);
+  rider(kind, character, root, !!assets);
   batchRigidParts(root);
+  if (assets) finishRig(root, assets.wood);
   return { root, paint: p, ...rig };
 }

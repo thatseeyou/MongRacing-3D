@@ -5,6 +5,7 @@ import { useRoom, type RoomController } from './useRoom';
 import { Home, Lobby, Result } from './panels';
 import { RaceHud } from './RaceHud';
 import { Settings } from './Settings';
+import { RealisticToggle } from './RealisticToggle';
 import { Guide } from './Guide';
 import { rememberName } from './names';
 import { courseInfo } from './courses';
@@ -25,6 +26,7 @@ export function App() {
       <a className="brand" href="/" onClick={e => { if (room) { e.preventDefault(); void leave(); } }}><span>夢</span> Racing</a>
       <div className="topbar-actions">
         {room && <span className={`connection ${view.connection}`} role="status"><i />{connectionLabels[view.connection]}</span>}
+        <RealisticToggle />
         <button className="text" onClick={() => setGuide(true)}>게임 설명</button>
         <button className="text" onClick={() => setSettings(true)}>설정</button>
         {room && <button className="text" disabled={busy} onClick={() => void leave()}>나가기</button>}

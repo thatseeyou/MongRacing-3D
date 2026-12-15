@@ -1,7 +1,7 @@
 .race-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .race-hud button { pointer-events: auto; }
 
-.hud-top { position: absolute; top: 18px; left: 24px; right: 24px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: stretch; }
+.hud-top { position: absolute; top: 18px; left: 24px; right: 24px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 14px; align-items: stretch; }
 .position { display: flex; align-items: baseline; gap: 0.3rem; padding: 0.3rem 1.1rem 0.5rem; }
 .position strong { font-size: 3.2rem; font-weight: 900; line-height: 1; background: linear-gradient(180deg, #fff6df, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .position span { font-size: 1.1rem; color: var(--muted); display: flex; flex-direction: column; }

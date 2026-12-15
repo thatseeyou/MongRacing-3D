@@ -36,6 +36,16 @@ pnpm dev
 - 음원 파일 없이 WebAudio로 합성한 효과음·탈것 10종의 주행음·5음계 생성 음악.
 - 설정의 그림 품질 "낮음"은 그림자를 끄고 풍경 밀도·파티클·해상도를 줄인다.
 
+### 실사 3D
+
+홈·대기실·주행 화면 상단의 **실사 3D** 버튼으로 전환한다. 기본값은 꺼짐이며 이 브라우저에 선택을 저장한다. 첫 전환 때 게임 서버에서 약 5 MiB의 시각 자료를 불러온다. 준비 중에 다시 누르면 전환을 취소할 수 있다.
+
+- 자동차는 로드스터로 바뀌고 탑승자는 캐릭터별 의상 색에 맞춘 헬멧을 쓴다. 선택 메뉴의 썸네일은 캐릭터 식별을 위해 기본 모델을 유지한다.
+- 세 코스 모두 산악 지대의 주간 조명을 쓰며 노면과 지형은 코스별로 달라진다. 판정·아이템·다른 참가자의 화면에는 영향을 주지 않는다.
+- 설정의 **움직임 줄이기**로 실사 모드의 카메라 모션 블러를 끌 수 있다.
+
+`apps/web/public/realistic/`의 자료는 [Poly Haven의 CC0 에셋](https://polyhaven.com/license)을 WebP로 변환한 것이다. 배경과 반사에는 [Alps Field](https://polyhaven.com/a/alps_field)를 사용한다. 노면은 [Gravel Road](https://polyhaven.com/a/gravel_road), [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path), [Stone Pavers](https://polyhaven.com/a/stone_pavers)를 사용한다. 길가와 나무에는 [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Shrub 01](https://polyhaven.com/a/shrub_01), 목재에는 [Weathered Planks](https://polyhaven.com/a/weathered_planks)를 사용한다.
+
 ## 검증과 빌드
 
 ```bash
@@ -44,4 +54,4 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test`는 원작에서 가져온 서버·공유 패키지 테스트(다인 경주, 아이템, 재접속, 결승 판정)다. 웹 빌드는 `apps/web/dist/`, 서버는 `pnpm --filter @mong-racing/server start`로 watch 없이 실행한다.
+`pnpm test`는 원작에서 가져온 서버·공유 패키지 테스트(다인 경주, 아이템, 재접속, 결승 판정)와 웹의 탈것 모델 테스트를 실행한다. 웹 빌드는 `apps/web/dist/`, 서버는 `pnpm --filter @mong-racing/server start`로 watch 없이 실행한다.

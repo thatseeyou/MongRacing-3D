@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react';
-export type Preferences = { quality: 'standard' | 'low'; reducedMotion: boolean; master: number; music: number; effects: number; muted: boolean };
+export type Preferences = { realistic: boolean; quality: 'standard' | 'low'; reducedMotion: boolean; master: number; music: number; effects: number; muted: boolean };
 const key = 'mong-racing:preferences';
-const defaults: Preferences = { quality: 'standard', reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, master: 0.6, music: 0.35, effects: 0.65, muted: false };
+const defaults: Preferences = { realistic: false, quality: 'standard', reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, master: 0.6, music: 0.35, effects: 0.65, muted: false };
 function read(): Preferences {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? '{}');
     const volume = (name: 'master' | 'music' | 'effects') => typeof data[name] === 'number' ? Math.max(0, Math.min(1, data[name])) : defaults[name];
-    return { quality: data.quality === 'low' ? 'low' : 'standard', reducedMotion: typeof data.reducedMotion === 'boolean' ? data.reducedMotion : defaults.reducedMotion,
+    return { realistic: data.realistic === true, quality: data.quality === 'low' ? 'low' : 'standard', reducedMotion: typeof data.reducedMotion === 'boolean' ? data.reducedMotion : defaults.reducedMotion,
       muted: data.muted === true, master: volume('master'), music: volume('music'), effects: volume('effects') };
   } catch { return defaults; }
 }

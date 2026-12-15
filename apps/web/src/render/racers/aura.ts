@@ -33,6 +33,9 @@ export class Aura {
   private selfRing: Mesh;
   private warning: Mesh;
   private glow: Mesh;
+  private shadow = new Mesh(new PlaneGeometry(2.7, 4.5), new MeshBasicMaterial({
+    color: 0x08060a, map: haloTexture(), transparent: true, depthWrite: false,
+  }));
 
   constructor(color: string) {
     this.shield = new Mesh(new SphereGeometry(1.05, 32, 20), shieldMaterial());
@@ -49,10 +52,12 @@ export class Aura {
     this.selfRing = flat(new RingGeometry(0.95, 1.12, 48), hdr('#ffe08a', 2.5));
     this.warning = flat(new RingGeometry(1.15, 1.4, 48), hdr('#a66bff', 3));
     this.glow.position.y = this.selfRing.position.y = this.warning.position.y = 0.05;
-    this.group.add(this.shield, this.cards, this.cloud, this.glow, this.selfRing, this.warning);
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = 0.035;
+    this.group.add(this.shadow, this.shield, this.cards, this.cloud, this.glow, this.selfRing, this.warning);
   }
 
-  update(state: AuraState, time: number) {
+  update(state: AuraState, time: number, realistic: boolean, lift: number) {
     this.shield.visible = this.cards.visible = state.shield;
     (this.shield.material as ShaderMaterial).uniforms.uTime!.value = time;
     this.cards.children.forEach((card, i) => {
@@ -62,7 +67,10 @@ export class Aura {
     });
     this.cloud.visible = state.cloud;
     this.cloud.rotation.y = time * 0.8;
-    this.selfRing.visible = state.self;
+    this.glow.visible = !realistic;
+    this.shadow.visible = realistic;
+    this.shadow.material.opacity = 0.96 / (1 + 2.5 * lift);
+    this.selfRing.visible = state.self && !realistic;
     this.selfRing.rotation.z = time;
     this.warning.visible = state.targeted;
     this.warning.scale.setScalar(1 + Math.sin(time * 10) * 0.12);

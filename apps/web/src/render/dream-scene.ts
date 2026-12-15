@@ -1,5 +1,6 @@
 import { Color, Vector3 } from 'three';
 import { BALANCE, getCourse, type CourseId } from '@mong-racing/shared';
+import type { RealisticAssets } from './realistic-assets';
 import { Stage } from './stage';
 import { PostFx } from './post';
 import { World } from './world/world';
@@ -18,6 +19,7 @@ export class DreamScene {
   private effects: Effects;
   private hazards: Hazards;
   private rig = new CameraRig();
+  private realistic = false;
   private time = 0;
   private flash = 0;
   private flashColor = new Color();
@@ -38,6 +40,17 @@ export class DreamScene {
   }
 
   get canvas() { return this.stage.canvas; }
+
+  setReducedMotion(reduced: boolean) { this.post.motion = !reduced; }
+
+  setRealism(assets: RealisticAssets | null) {
+    if (this.realistic === !!assets) return;
+    this.world.setRealism(assets);
+    this.racers.setRealism(assets);
+    this.realistic = !!assets;
+    this.rig.realistic = this.realistic;
+    this.post.setRealism(this.realistic);
+  }
 
   setQuality(low: boolean) {
     this.stage.renderer.shadowMap.enabled = !low;
@@ -102,6 +115,7 @@ export class DreamScene {
 
   dispose() {
     this.racers.clear();
+    this.world.dispose();
     this.hazards.clear();
     this.post.dispose();
     this.stage.dispose();

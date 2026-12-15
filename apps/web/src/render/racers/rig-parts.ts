@@ -24,9 +24,11 @@ export const common = {
 };
 
 export type Paint = { body: Material; neon: Material };
-export const paint = (color: string): Paint => ({
-  body: new MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.15, clearcoat: 0.9, clearcoatRoughness: 0.12 }),
-  neon: new MeshBasicMaterial({ color: hdr(color, 2.6) }),
+export const paint = (color: string, realistic = false): Paint => ({
+  body: realistic
+    ? new MeshPhysicalMaterial({ color: new Color(color).multiplyScalar(0.62), roughness: 0.22, metalness: 0.56, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.7 })
+    : new MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.15, clearcoat: 0.9, clearcoatRoughness: 0.12 }),
+  neon: realistic ? new MeshStandardMaterial({ color, roughness: 0.23, metalness: 0.55 }) : new MeshBasicMaterial({ color: hdr(color, 2.6) }),
 });
 
 export function mesh(geometry: BufferGeometry, material: Material, parent: Object3D, at: Vec = [0, 0, 0], rot: Vec = [0, 0, 0], scale?: Vec): Mesh {

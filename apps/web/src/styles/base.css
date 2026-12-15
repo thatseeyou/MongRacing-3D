@@ -55,7 +55,13 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.1em 0.45em; border-rad
 .connection { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--muted); }
 .connection i { width: 8px; height: 8px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 10px #ff6b6b; }
 .connection.connected i { background: #59ffb0; box-shadow: 0 0 10px #59ffb0; }
-.phase-racing .topbar { opacity: 0; pointer-events: none; }
+.phase-racing .topbar { display: none; }
+.realistic-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.55rem 0.9rem; white-space: nowrap; font-size: 0.85rem; }
+.realistic-toggle svg { width: 1.2rem; }
+.realistic-toggle span { font-size: 0.65rem; letter-spacing: 0.04em; opacity: 0.75; }
+.realistic-toggle[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); background: var(--glass-strong); }
+.realistic-toggle:hover:not(:disabled) { background: #372d50; }
+.realistic-loading { position: absolute; top: 96px; right: 24px; padding: 0.5rem 1rem; font-size: 0.8rem; pointer-events: none; }
 
 .toast { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; gap: 0.8rem; align-items: center; padding: 0.7rem 1rem 0.7rem 1.4rem; z-index: 20; max-width: min(720px, 92vw); }
 .toast p { margin: 0; }

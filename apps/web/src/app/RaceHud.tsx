@@ -4,6 +4,7 @@ import type { Hud } from '../game/frame';
 import { itemLabels, itemSymbols } from '../game/item-feedback';
 import { RACER_COLORS } from '../render/racers/rig-parts';
 import { TimeText } from './panels';
+import { RealisticToggle } from './RealisticToggle';
 import { Minimap } from './Minimap';
 import { sectionNames } from './courses';
 
@@ -54,6 +55,7 @@ export function RaceHud({ hud, courseId, onSettings }: { hud: Hud; courseId: Cou
       <div className="position glass"><strong>{hud.rank}</strong><span>/ {hud.count}<small>{hud.count === 1 ? 'PRACTICE' : 'POSITION'}</small></span></div>
       <Progress s={hud.s} section={hud.section} courseId={courseId} />
       <div className="clock glass"><small>RACE TIME</small><strong data-testid="race-time"><TimeText ms={hud.elapsed} /></strong></div>
+      <RealisticToggle />
       <button className="menu glass" onClick={onSettings} aria-label="설정 / ESC">☰</button>
     </div>
     {hud.count > 1 && <Ranking hud={hud} />}
