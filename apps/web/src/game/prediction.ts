@@ -4,6 +4,10 @@ import type { Axis } from '../input/keyboard';
 
 type InputFrame = { seq: number; axis: Axis; at: number };
 const TICK_MS = 1000 / BALANCE.network.simulationHz;
+// Must exceed one-way latency + snapshot interval, or the car freezes then jumps every snapshot on remote hosts.
+const EXTRAPOLATION_CAP_MS = BALANCE.network.inputStaleMs;
+const SNAP_S_M = 10;
+const SMOOTHING_S = 0.1;
 
 // Same lateral rule as the server: drift from the authoritative speed, no steering while airborne.
 function steer(road: CourseSampler, state: LateralState, axis: Axis, dt: number, player: RacerView, s: number, tick: number): LateralState {
@@ -18,26 +22,31 @@ export class Prediction {
   private connectionEpoch = -1;
   private lateral = { d: 0, vD: 0 };
   private offsetD = 0;
+  private offsetS = 0;
+  private shownS = 0;
 
   record(seq: number | null, axis: Axis) {
     if (seq !== null) this.pending.push({ seq, axis, at: performance.now() });
     this.pending = this.pending.slice(-20);
   }
 
-  reset() { this.pending = []; this.snapshotId = -1; this.raceId = ''; this.offsetD = 0; }
+  reset() { this.pending = []; this.snapshotId = -1; this.raceId = ''; this.offsetD = 0; this.offsetS = 0; }
 
   sample(road: CourseSampler, snapshot: Snapshot, player: RacerView, axis: Axis, serverNow: number, dt: number, connectionEpoch = 0) {
     if (this.connectionEpoch !== connectionEpoch) { this.reset(); this.connectionEpoch = connectionEpoch; }
     const snapshotTime = snapshot.startAtMs + snapshot.tick * TICK_MS;
     const age = Math.max(0, serverNow - snapshotTime);
-    const s = Math.min(road.lengthM, player.s + player.vS * Math.min(age, 100) / 1000);
-    if (this.snapshotId !== snapshot.snapshotId || this.raceId !== snapshot.raceId) this.reconcile(road, snapshot, player);
-    if (age <= 100 && player.status === 'ACTIVE') this.lateral = steer(road, this.lateral, axis, dt, player, s, snapshot.tick + age / TICK_MS);
-    this.offsetD *= Math.exp(-dt / 0.1);
-    return { s, d: this.lateral.d + this.offsetD, vD: this.lateral.vD, stale: age > 200 };
+    const s = Math.min(road.lengthM, player.s + player.vS * Math.min(age, EXTRAPOLATION_CAP_MS) / 1000);
+    if (this.snapshotId !== snapshot.snapshotId || this.raceId !== snapshot.raceId) this.reconcile(road, snapshot, player, s);
+    if (age <= EXTRAPOLATION_CAP_MS && player.status === 'ACTIVE') this.lateral = steer(road, this.lateral, axis, dt, player, s, snapshot.tick + age / TICK_MS);
+    const decay = Math.exp(-dt / SMOOTHING_S);
+    this.offsetD *= decay;
+    this.offsetS *= decay;
+    this.shownS = Math.min(road.lengthM, s + this.offsetS);
+    return { s: this.shownS, d: this.lateral.d + this.offsetD, vD: this.lateral.vD, stale: age > 200 };
   }
 
-  private reconcile(road: CourseSampler, snapshot: Snapshot, player: RacerView) {
+  private reconcile(road: CourseSampler, snapshot: Snapshot, player: RacerView, s: number) {
     const isNewRace = this.raceId !== snapshot.raceId;
     const previous = this.lateral.d + this.offsetD;
     this.pending = isNewRace ? [] : this.pending.filter((input) => input.seq > (snapshot.self?.lastProcessedInputSeq ?? 0));
@@ -49,6 +58,8 @@ export class Prediction {
     });
     const error = previous - this.lateral.d;
     this.offsetD = isNewRace || Math.abs(error) >= 2 ? 0 : error;
+    const errorS = this.shownS - s;
+    this.offsetS = isNewRace || Math.abs(errorS) >= SNAP_S_M ? 0 : errorS;
     this.snapshotId = snapshot.snapshotId;
     this.raceId = snapshot.raceId;
   }
