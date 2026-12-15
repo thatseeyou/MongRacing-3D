@@ -8,5 +8,4 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
-    maxShutdownDelaySeconds: 300
     autoDeployTrigger: commit
