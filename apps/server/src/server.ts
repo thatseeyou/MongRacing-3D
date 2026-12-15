@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { createClock, type Clock } from './clock.js';
 import { createHttpHandler } from './http/handler.js';
+import { withWebClient } from './http/web.js';
 import { Room } from './rooms/room.js';
 import { attachSocket } from './transport/socket.js';
 
@@ -14,6 +15,7 @@ export interface ServerOptions {
   autoTick?: boolean;
   allowedOrigins?: string[];
   trustedProxyIps?: string[];
+  webRoot?: string;
 }
 
 export function createGameServer(options: ServerOptions = {}) {
@@ -23,7 +25,8 @@ export function createGameServer(options: ServerOptions = {}) {
   const origins = new Set(options.allowedOrigins ?? defaultOrigins());
   const operations = createOperations(() => ({ rooms: rooms.size, connections: [...rooms.values()].reduce((sum, room) => sum + room.state.members.filter(member => member.connected).length, 0),
     ...Object.fromEntries(['LOBBY','LOADING','COUNTDOWN','RACING','RESULTS'].map(phase => [phase, [...rooms.values()].filter(room => room.state.phase === phase).length])) }));
-  const http = createServer(createHttpHandler(rooms, now, origins, operations, new Set(options.trustedProxyIps ?? [])));
+  const api = createHttpHandler(rooms, now, origins, operations, new Set(options.trustedProxyIps));
+  const http = createServer(options.webRoot ? withWebClient(options.webRoot, api) : api);
   http.requestTimeout = 10_000; http.headersTimeout = 10_000;
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   http.on('upgrade', (request, socket, head) => {

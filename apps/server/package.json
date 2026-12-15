@@ -7,9 +7,18 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit",
+    "build": "tsc --noEmit && esbuild src/main.ts --bundle --platform=node --target=node24 --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/main.mjs",
     "test": "vitest run"
   },
-  "dependencies": {"@mong-racing/shared": "workspace:*", "ws": "8.22.1"},
-  "devDependencies": {"@types/ws": "8.18.2", "tsx": "4.23.15", "vitest": "5.1.0"}
+  "dependencies": {
+    "@mong-racing/shared": "workspace:*",
+    "sirv": "3.0.2",
+    "ws": "8.22.1"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "vitest": "5.1.0"
+  }
 }

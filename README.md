@@ -15,6 +15,10 @@ pnpm dev
 
 방 만들기 → 초대 링크 복사 → 친구가 링크로 입장 → 각자 준비 완료 → 방장의 함께 출발. 혼자면 연습 시작.
 
+## 인터넷 배포
+
+[Northflank·Render 배포와 인증 안내](docs/deployment.md)를 참고한다. 두 플랫폼에서 같은 루트 `Dockerfile`로 빌드하고 Render에서는 `render.yaml`을 Blueprint로 사용할 수 있다. 각 서버는 방을 메모리에 보관하므로 같은 경주에 참여할 때는 같은 사이트의 초대 링크를 사용한다.
+
 ## 조작
 
 | 키 | 동작 |
@@ -54,4 +58,4 @@ pnpm test
 pnpm build
 ```
 
-`pnpm test`는 원작에서 가져온 서버·공유 패키지 테스트(다인 경주, 아이템, 재접속, 결승 판정)와 웹의 탈것 모델 테스트를 실행한다. 웹 빌드는 `apps/web/dist/`, 서버는 `pnpm --filter @mong-racing/server start`로 watch 없이 실행한다.
+`pnpm test`는 다인 경주, 아이템, 재접속, 결승 판정, 배포 경로와 웹의 탈것 모델을 검증한다. `pnpm build`는 `apps/web/dist/`와 `apps/server/dist/main.mjs`를 생성한다. 이후 루트에서 `pnpm start`로 웹과 서버를 한 포트에 띄울 수 있다. 서버만 실행할 때는 `pnpm --filter @mong-racing/server start`를 사용한다.

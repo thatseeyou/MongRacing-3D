@@ -10,6 +10,7 @@
   "packageManager": "pnpm@11.12.0",
   "scripts": {
     "dev": "concurrently -k -n server,web \"pnpm --filter @mong-racing/server dev\" \"pnpm --filter @mong-racing/web dev\"",
+    "start": "node apps/server/dist/main.mjs --web",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -1,0 +1,14 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!apps/server/**
+!apps/web/**
+!packages/shared/**
+!docs/config/**
+**/node_modules
+**/dist
+**/.env*
+**/.npmrc
+**/.DS_Store

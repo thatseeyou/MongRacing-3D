@@ -1,13 +1,19 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createGameServer } from './server.js';
+import { deploymentOrigins, list } from './origins.js';
 
 const environment = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(environment)) process.loadEnvFile(environment);
-const list = (value: string | undefined) => value?.split(',').map(part => part.trim()).filter(Boolean);
-const server = createGameServer({ allowedOrigins: list(process.env.ALLOWED_ORIGINS), trustedProxyIps: list(process.env.TRUSTED_PROXY_IPS) });
+const web = process.argv.includes('--web');
+const listenPort = Number(process.env.PORT ?? 3101);
+const server = createGameServer({
+  webRoot: web ? fileURLToPath(new URL('../../web/dist/', import.meta.url)) : undefined,
+  allowedOrigins: web ? deploymentOrigins(process.env, listenPort) : list(process.env.ALLOWED_ORIGINS),
+  trustedProxyIps: list(process.env.TRUSTED_PROXY_IPS),
+});
 const host = process.env.HOST ?? '0.0.0.0';
-const port = await server.listen(Number(process.env.PORT ?? 3101), host);
+const port = await server.listen(listenPort, host);
 console.log(JSON.stringify({ event: 'server.listening', host, port }));
 const metricsTimer = setInterval(() => console.log(JSON.stringify({ event: 'server.metrics', rooms: server.rooms.size, activeRaces: server.activeRaces, metrics: server.operations.snapshot() })), 30_000);
 metricsTimer.unref();

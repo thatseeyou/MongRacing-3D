@@ -1,5 +1,5 @@
 # Project Map
-_갱신: 2026-12-15 (실사 3D 전환)_
+_갱신: 2026-12-15 (Northflank·Render 단일 포트 배포)_
 
 ## 한 줄 개요
 夢 Racing 3D. 2D 원작의 권위 서버·공유 계약을 그대로 두고 Three.js 풀스크린 클라이언트를 얹은 8인 웹 레이싱. 실행법은 루트 README.
@@ -8,6 +8,7 @@ _갱신: 2026-12-15 (실사 3D 전환)_
 | 경로 | 무엇의 원본 |
 | --- | --- |
 | `README.md` | 실행·조작·검증 명령 |
+| `docs/deployment.md`, `Dockerfile`, `.dockerignore`, `render.yaml` | Northflank·Render 배포 절차와 인증, 공용 컨테이너 빌드, Render Blueprint |
 | `docs/config/balance.v1.json`, `docs/config/courses/<courseId>.v1.json` | 밸런스·코스별 수치 단일 원본 (서버·클라이언트 공용). 코스 추가 시 `primitives.ts`의 `CourseIdSchema`와 `config.ts`의 `COURSES`에도 등록 |
 | `packages/shared/src/` | 통신 스키마·설정 로더·코스 수식(곡률 포함)·`courses.ts` `getCourse(id)`(설정+샘플러+게이트 묶음)·횡이동·주행 물리(`driving.ts`: 엔진 속도·가장자리 감속·원심력·점프 판정) |
 
@@ -28,6 +29,7 @@ _갱신: 2026-12-15 (실사 3D 전환)_
 | `apps/server/test/`, `packages/shared/tests/`, `apps/web/test/` | 서버·공유 계약과 3D 모델 테스트 | 회귀 확인 시 |
 
 ## 알아둘 점
+- 배포 진입점: `pnpm build` → Vite 웹 빌드와 esbuild 서버 번들 → 루트 `pnpm start` 또는 컨테이너에서 `main.mjs --web`. `apps/server/src/http/web.ts`가 정적 파일과 초대 URL을 처리하고 API와 WebSocket이 같은 포트를 쓴다. 허용 도메인은 `origins.ts`에서 결정한다. 개발 모드는 기존 Vite 프록시를 사용한다.
 - 표시 흐름: 서버 snapshot → `net/session.ts` → `game/frame.ts`(예측·보간) → `game/visuals.ts`(`RacerVisual`/`VisualFrame`) → `render/dream-scene.ts`. render 계층은 세션을 모르고 `render/types.ts` 인터페이스만 받는다.
 - 실사 전환: `app/RealisticToggle.tsx` → `settings/preferences.ts` → `game/runtime.ts` → `DreamScene.setRealism`. 코스의 `world/valley.ts`와 `world/props/woodland.ts`, 탈것의 `racers/realistic-rig.ts`와 `racers/vehicles/roadster.ts`가 실사 표현을 담당한다.
 - 이벤트 흐름: `Session.subscribeEffects` → `DreamScene.event`(파티클·카메라 킥) / `audio.event`.

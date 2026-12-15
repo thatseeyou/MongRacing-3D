@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: mong-racing-3d
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 300
+    autoDeployTrigger: commit
